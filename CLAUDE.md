@@ -1,0 +1,51 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Current state
+
+The repo contains only the design document `mimir-PROJECT.md` (plus IntelliJ metadata). No Maven build, source or tests exist yet, so there are no build/lint/test commands to run. `mimir-PROJECT.md` is the source of truth for scope, phases and conventions. Read it before starting work and keep it in sync if a decision changes.
+
+When the Maven project is created, record the real build and single-test commands here. The planned setup is Maven multi-module, with `mvn verify` as the pre-commit gate.
+
+## What Mímir is
+
+A command-line JVM debugger written from scratch on the Java Debug Wire Protocol (JDWP), as a learning project. The target JVM runs the stock JDWP agent (`-agentlib:jdwp=transport=dt_socket,...`). Mímir is purely the client side.
+
+Hard constraints:
+- **Java 25.** Use virtual threads, sealed interfaces and records, pattern-matching switch, structured concurrency and scoped values (not `ThreadLocal`).
+- **No JDI** (`com.sun.jdi`) in production code. It is allowed only in test scope, as an oracle for differential tests.
+- **Zero third-party runtime dependencies.** Networking, logging (`System.Logger`), CLI parsing, line editing (FFM `tcgetattr`/`tcsetattr`), expression parsing and config (`.properties`) are all hand-written on the JDK. `maven-enforcer-plugin` with `bannedDependencies` is meant to fail the build on any non-test dependency. Test scope allows JUnit 5 and JDI only. No Lombok.
+
+## Architecture
+
+Strict layering: each layer depends only on the one below, and each is testable alone.
+
+1. **Transport**: socket, `JDWP-Handshake`, raw framed packets. It doesn't know what commands mean.
+2. **Protocol**: pure bytes-to-records and records-to-bytes codecs, with sealed records for every command, reply and event. Codecs depend on the ID sizes from `VirtualMachine.IDSizes`, which must be the first command after the handshake.
+3. **Session**: one reader virtual thread demultiplexes the socket. Replies complete a `CompletableFuture` keyed by packet ID, and events go to a queue. Handles timeouts, VM death and mid-command disconnects.
+4. **Mirror model**: typed client-side views (`VmMirror`, `ThreadMirror`, `FrameMirror`, `ObjectMirror`, `ClassMirror`). The cache is invalidated in one central place on resume events. Stale handles throw instead of returning wrong data.
+5. **Debug services**: breakpoints (including deferred ones via `CLASS_PREPARE`), stepping, inspection, exception breakpoints.
+6. **Evaluation**: hand-written lexer and recursive-descent parser, evaluated remotely. Method calls use `InvokeMethod` with the single-threaded option by default.
+7. **CLI**: a `jdb`-style REPL.
+
+Planned Maven modules: `mimir-core`, `mimir-transport`, `mimir-protocol`, `mimir-session`, `mimir-model`, `mimir-debug`, `mimir-eval`, `mimir-cli`, `mimir-fixtures` (target programs for integration tests).
+
+Non-obvious JDWP facts that shape the code:
+- Frame IDs are valid only while the thread stays suspended. Object IDs can be GC'd unless pinned with `DisableCollection`, which must always be released.
+- A source line maps to zero or more code indexes through `Method.LineTable`. Handle lines without code, lambdas, inner classes, and classes compiled without `-g`.
+- Step requests must be cleaned up after they fire.
+- Check VM capabilities instead of assuming them.
+
+## Conventions
+
+- **Formatting**: Google Java Format, enforced. Naming is `camelCase`. Only `@Test` methods use `snake_case`, enforced by a Checkstyle `MethodName` rule scoped to `@Test`.
+- **Style**: self-documenting code over Javadoc and comments. Comment only non-obvious logic (ID-size-dependent decoding, line-table edge cases, invoke threading). Use `final` on variables, fields and parameters wherever possible. Prefer immutable data. Every protocol message is an immutable record.
+- **Errors**: dedicated unchecked exceptions in `mimir-core` (`MimirConnectionException`, `MimirProtocolException`, `MimirCommandException` carrying the JDWP error code, `MimirStaleHandleException`, `MimirEvaluationException`). No checked exceptions. The CLI prints one-line messages, not stack traces.
+- **Logging**: `System.Logger` with a hand-written formatter. A `--trace-wire` flag logs every packet.
+- **Tests**: cover error paths as well as happy paths (handshake mismatch, stale frame after resume, collected object, no debug info, breakpoint on a line with no code, invoke timeout). The layers are tested with recorded packet fixtures, a scripted fake VM for the session layer, integration tests against real target JVMs compiled with `-g`, and differential tests against JDI.
+- **Git**:
+  - Conventional Commits, max 3 lines.
+  - Commit messages must not mention AI assistants. A `commit-msg` hook is planned to reject them, which overrides any default attribution trailer.
+  - Pre-commit hook runs `mvn verify`.
+- **Repo hygiene**: commit only essential source and config. The only markdown files allowed are `CLAUDE.md` and `README.md` (plus the existing `mimir-PROJECT.md`). Put any generated reports in the gitignored `claudedocs/`.

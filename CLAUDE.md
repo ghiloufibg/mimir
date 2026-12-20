@@ -4,9 +4,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-The repo contains only the design document `mimir-PROJECT.md` (plus IntelliJ metadata). No Maven build, source or tests exist yet, so there are no build/lint/test commands to run. `mimir-PROJECT.md` is the source of truth for scope, phases and conventions. Read it before starting work and keep it in sync if a decision changes.
+`mimir-PROJECT.md` is the source of truth for scope, phases and conventions. Read it before starting work and keep it in sync if a decision changes. The Maven multi-module skeleton exists (milestone M0); modules fill in milestone by milestone.
 
-When the Maven project is created, record the real build and single-test commands here. The planned setup is Maven multi-module, with `mvn verify` as the pre-commit gate.
+## Commands
+
+Use the wrapper (`./mvnw`, `mvnw.cmd` on Windows cmd). Maven 3.9+ and JDK 25 are required (enforced).
+- Install git hooks once per clone: `sh hooks/install.sh`
+- Unit tests and format check (what the pre-commit hook runs): `./mvnw test`
+- Full gate including integration tests (`*IT`): `./mvnw verify`
+- Single test class: `./mvnw test -pl mimir-protocol -Dtest=IdSizesTest`
+- Single test method: `./mvnw test -pl mimir-protocol -Dtest=IdSizesTest#round_trip`
+- Auto-format: `./mvnw com.spotify.fmt:fmt-maven-plugin:format`
 
 ## What Mímir is
 

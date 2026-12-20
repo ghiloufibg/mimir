@@ -47,6 +47,10 @@ final class InspectionCommands {
     this.renderer = new ValueRenderer(debugger.inspector(), ValueRenderer.Options.defaults());
   }
 
+  int selectedFrame() {
+    return selectedFrame;
+  }
+
   /** A new stop starts at the innermost frame again. */
   void onStop() {
     selectedFrame = 0;

@@ -10,8 +10,11 @@ import dev.ghiloufi.mimir.debug.Breakpoints.Spec;
 import dev.ghiloufi.mimir.debug.Breakpoints.State;
 import dev.ghiloufi.mimir.debug.Debugger;
 import dev.ghiloufi.mimir.debug.DebuggerEvent;
+import dev.ghiloufi.mimir.debug.ValueRenderer;
+import dev.ghiloufi.mimir.eval.Evaluator;
 import dev.ghiloufi.mimir.protocol.command.EventRequestCommands.StepDepth;
 import dev.ghiloufi.mimir.protocol.command.ObjectCommands;
+import dev.ghiloufi.mimir.protocol.value.TaggedValue;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -34,16 +37,22 @@ public final class Repl {
   private boolean running = true;
   private boolean quit;
   private final InspectionCommands inspection;
+  private final Evaluator evaluator;
+  private final ValueRenderer renderer;
+  private String restOfLine = "";
 
   public Repl(
       final Debugger debugger,
       final BufferedReader in,
       final PrintStream out,
-      final SourceFinder sources) {
+      final SourceFinder sources,
+      final Evaluator.Options evalOptions) {
     this.debugger = debugger;
     this.in = in;
     this.out = out;
     this.inspection = new InspectionCommands(debugger, out, sources, () -> currentThread);
+    this.evaluator = new Evaluator(debugger, evalOptions);
+    this.renderer = new ValueRenderer(debugger.inspector(), ValueRenderer.Options.defaults());
     registerCommands();
   }
 
@@ -74,6 +83,8 @@ public final class Repl {
     }
     final String name = words.get(0);
     final List<String> arguments = words.subList(1, words.size());
+    // expressions need the line as typed: collapsing spaces would change string literals
+    restOfLine = line.trim().substring(name.length()).trim();
     try {
       commands.stream()
           .filter(command -> command.matches(name))
@@ -138,6 +149,18 @@ public final class Repl {
     add("frame", List.of(), "frame <number>", "select a stack frame", inspection::frame);
     add("locals", List.of(), "locals", "show variables of the selected frame", inspection::locals);
     add("list", List.of("l"), "list", "show source around the current line", inspection::list);
+    add(
+        "print",
+        List.of("p", "eval", "e"),
+        "print <expression>",
+        "evaluate in the selected frame (calls run in the target and can change it)",
+        args -> evaluate());
+    add(
+        "set",
+        List.of(),
+        "set <variable> = <expression>",
+        "assign a variable, field or element",
+        args -> evaluate());
     add("help", List.of("h", "?"), "help", "show this list", args -> printHelp());
     add("quit", List.of("q", "exit"), "quit", "end the session", args -> quit = true);
   }
@@ -195,6 +218,17 @@ public final class Repl {
     infos.forEach(
         info ->
             out.println(info.id() + "  " + describeSpec(info.spec()) + "  " + describeState(info)));
+  }
+
+  private void evaluate() {
+    if (restOfLine.isEmpty()) {
+      throw new MimirUsageException("usage: print <expression>");
+    }
+    final ThreadId thread =
+        currentThread.orElseThrow(() -> new MimirUsageException("the program is not stopped"));
+    final TaggedValue result =
+        evaluator.evaluate(restOfLine, new Evaluator.Context(thread, inspection.selectedFrame()));
+    out.println(result instanceof TaggedValue.VoidValue ? "(void)" : renderer.render(result));
   }
 
   private void resumeAndWait() {

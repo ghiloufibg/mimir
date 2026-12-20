@@ -3,6 +3,7 @@ package dev.ghiloufi.mimir.cli;
 import dev.ghiloufi.mimir.core.MimirUsageException;
 import dev.ghiloufi.mimir.core.config.MimirConfig;
 import dev.ghiloufi.mimir.debug.Debugger;
+import dev.ghiloufi.mimir.eval.Evaluator;
 import dev.ghiloufi.mimir.session.LaunchSpec;
 import dev.ghiloufi.mimir.session.Launcher;
 import dev.ghiloufi.mimir.session.Session;
@@ -28,7 +29,7 @@ final class SessionCommands {
     }
     try (Debugger debugger =
         new Debugger(Connection.attach(Target.parse(arguments.get(0)), config))) {
-      new Repl(debugger, in, out, sourceFinder(config)).run();
+      new Repl(debugger, in, out, sourceFinder(config), evalOptions(config)).run();
     }
   }
 
@@ -45,8 +46,14 @@ final class SessionCommands {
     final int maxFrame = config.getInt("max.frame.bytes", SocketTransport.DEFAULT_MAX_FRAME_BYTES);
     try (Launcher.Launched launched = Launcher.launch(spec, out, err, requestTimeout, maxFrame);
         Debugger debugger = new Debugger(launched.session())) {
-      new Repl(debugger, in, out, sourceFinder(config)).run();
+      new Repl(debugger, in, out, sourceFinder(config), evalOptions(config)).run();
     }
+  }
+
+  private static Evaluator.Options evalOptions(final MimirConfig config) {
+    return new Evaluator.Options(
+        Duration.ofSeconds(config.getInt("eval.timeout.seconds", 5)),
+        !config.get("eval.sideeffects", "true").equals("false"));
   }
 
   private static SourceFinder sourceFinder(final MimirConfig config) {

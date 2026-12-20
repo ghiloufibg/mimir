@@ -116,6 +116,12 @@ public final class Repl {
         "print an expression each time the line is reached, without stopping",
         args -> logCommand());
     add(
+        "watch",
+        List.of(),
+        "watch <class>.<field> [access|modify|all]",
+        "stop when a field is written (default), read, or both",
+        this::watchCommand);
+    add(
         "catch",
         List.of(),
         "catch <class|any> [caught|uncaught|all]",
@@ -232,6 +238,29 @@ public final class Repl {
       throw new MimirUsageException(usage);
     }
     return new String[] {text.trim().substring(0, colon), text.trim().substring(colon + 1).trim()};
+  }
+
+  private void watchCommand(final List<String> args) {
+    final String usage = "usage: watch <class>.<field> [access|modify|all]";
+    if (args.isEmpty() || args.size() > 2) {
+      throw new MimirUsageException(usage);
+    }
+    final int dot = args.get(0).lastIndexOf('.');
+    if (dot <= 0 || dot == args.get(0).length() - 1) {
+      throw new MimirUsageException(usage);
+    }
+    final String mode = args.size() == 2 ? args.get(1) : "modify";
+    final boolean access = mode.equals("access") || mode.equals("all");
+    final boolean modify = mode.equals("modify") || mode.equals("all");
+    if (!access && !modify) {
+      throw new MimirUsageException("watch mode must be access, modify or all, got " + mode);
+    }
+    final Info info =
+        debugger
+            .breakpoints()
+            .setWatch(
+                args.get(0).substring(0, dot), args.get(0).substring(dot + 1), access, modify);
+    out.println("Watchpoint " + info.id() + " " + describeState(info));
   }
 
   private void catchCommand(final List<String> args) {
@@ -385,9 +414,17 @@ public final class Repl {
           "Breakpoint %s hit at %s in thread %s"
               .formatted(stop.breakpointId().map(String::valueOf).orElse("?"), where, thread);
       case STEP -> "Step completed at %s in thread %s".formatted(where, thread);
+      case WATCH_ACCESS ->
+          "Watchpoint %s read at %s in thread %s".formatted(watchLabel(stop), where, thread);
+      case WATCH_MODIFICATION ->
+          "Watchpoint %s written at %s in thread %s".formatted(watchLabel(stop), where, thread);
       case EXCEPTION ->
           "Exception %s at %s in thread %s".formatted(exceptionName(stop), where, thread);
     };
+  }
+
+  private static String watchLabel(final DebuggerEvent.Stopped stop) {
+    return stop.breakpointId().map(id -> id + " (" + stop.note().orElse("") + ")").orElse("?");
   }
 
   private String exceptionName(final DebuggerEvent.Stopped stop) {
@@ -409,6 +446,13 @@ public final class Repl {
               + line.line()
               + line.condition().map(c -> " if " + c).orElse("")
               + line.logExpression().map(e -> " log " + e).orElse("");
+      case Spec.Watch watch ->
+          "watch "
+              + watch.className()
+              + "."
+              + watch.fieldName()
+              + (watch.access() ? " access" : "")
+              + (watch.modification() ? " modify" : "");
       case Spec.Exception exception ->
           "catch "
               + exception.className().orElse("any")

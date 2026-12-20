@@ -1,5 +1,6 @@
 package dev.ghiloufi.mimir.debug;
 
+import dev.ghiloufi.mimir.core.MimirException;
 import dev.ghiloufi.mimir.core.MimirUsageException;
 import dev.ghiloufi.mimir.core.id.FieldId;
 import dev.ghiloufi.mimir.core.id.ReferenceTypeId;
@@ -161,6 +162,34 @@ public final class BreakpointManager {
       current = catalog.superclass(current);
     }
     throw new MimirUsageException("no field '" + fieldName + "' in " + className);
+  }
+
+  /**
+   * The VM forgets breakpoints inside a class it has just redefined. This sets them again against
+   * the new code: the line may now map to different code indexes, or to a later line.
+   */
+  public synchronized List<Info> reapplyFor(final String className) {
+    final List<Info> updated = new ArrayList<>();
+    for (final Entry entry : entries.values()) {
+      if (entry.spec instanceof Spec.Line line
+          && entry.state instanceof State.Resolved
+          && (className.equals(line.className()) || className.startsWith(line.className() + "$"))) {
+        entry.breakpointRequests.forEach(request -> clearQuietly(EventKind.BREAKPOINT, request));
+        entry.breakpointRequests.clear();
+        entry.state = new State.Pending();
+        tryResolve(entry);
+        updated.add(entry.info());
+      }
+    }
+    return updated;
+  }
+
+  private void clearQuietly(final EventKind kind, final int request) {
+    try {
+      session.send(new Clear(kind, request));
+    } catch (final MimirException e) {
+      // the VM may already have dropped the request together with the old code
+    }
   }
 
   public synchronized boolean delete(final int id) {

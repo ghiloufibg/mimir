@@ -12,6 +12,8 @@ import dev.ghiloufi.mimir.debug.DebuggerEvent.Stopped;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -196,6 +198,92 @@ class HotSwapIT {
               () -> target.debugger.hotSwap().redefine("NoSuchClass", versions.newHelper()));
 
       assertEquals("class NoSuchClass is not loaded yet", e.getMessage());
+    }
+  }
+
+  private static Breakpoints.Info setInsideHelper(final DebugTarget target) {
+    final Breakpoints.Info inside =
+        target.debugger.breakpoints().setLine("PatchHelper", lineOf(helper(1, ""), "BODY"));
+    assertInstanceOf(State.Resolved.class, inside.state());
+    return inside;
+  }
+
+  @Test
+  void a_breakpoint_inside_the_swapped_class_is_set_again_and_still_hits(@TempDir final Path dir)
+      throws IOException {
+    final Versions versions = prepare(dir, helper(2, ""));
+    try (DebugTarget target = DebugTarget.startOn(versions.running().toString(), "PatchMain")) {
+      stopAtSecond(target);
+      final Breakpoints.Info inside = setInsideHelper(target);
+
+      final List<Breakpoints.Info> reapplied =
+          target.debugger.hotSwap().redefine("PatchHelper", versions.newHelper());
+      target.debugger.resume();
+
+      // The VM itself drops breakpoints in a redefined class, so this proves the re-resolution.
+      assertEquals(1, reapplied.size());
+      assertEquals(inside.id(), reapplied.get(0).id());
+      assertInstanceOf(State.Resolved.class, reapplied.get(0).state());
+      final Stopped hit = target.nextStop();
+      assertEquals(Optional.of(inside.id()), hit.breakpointId());
+      assertEquals(
+          lineOf(helper(1, ""), "BODY"),
+          target.debugger.describer().lineOf(hit.location()).orElseThrow());
+      target.debugger.resume();
+      // main calls the helper a third time, and the breakpoint is still there for it
+      assertEquals(Optional.of(inside.id()), target.nextStop().breakpointId());
+      target.debugger.resume();
+      assertInstanceOf(DebuggerEvent.Exited.class, target.nextStopOrExit());
+      assertTrue(target.output().contains("second 2"), target.output());
+      assertTrue(target.output().contains("third 2"), target.output());
+    }
+  }
+
+  @Test
+  void breakpoints_in_other_classes_are_not_touched_by_a_swap(@TempDir final Path dir)
+      throws IOException {
+    final Versions versions = prepare(dir, helper(2, ""));
+    try (DebugTarget target = DebugTarget.startOn(versions.running().toString(), "PatchMain")) {
+      stopAtSecond(target);
+      final List<Breakpoints.Info> before = target.debugger.breakpoints().list();
+
+      final List<Breakpoints.Info> reapplied =
+          target.debugger.hotSwap().redefine("PatchHelper", versions.newHelper());
+
+      assertEquals(List.of(), reapplied);
+      assertEquals(before, target.debugger.breakpoints().list());
+    }
+  }
+
+  @Test
+  void a_re_applied_breakpoint_can_still_be_deleted(@TempDir final Path dir) throws IOException {
+    final Versions versions = prepare(dir, helper(2, ""));
+    try (DebugTarget target = DebugTarget.startOn(versions.running().toString(), "PatchMain")) {
+      stopAtSecond(target);
+      final Breakpoints.Info inside = setInsideHelper(target);
+      target.debugger.hotSwap().redefine("PatchHelper", versions.newHelper());
+
+      assertTrue(target.debugger.breakpoints().delete(inside.id()));
+      target.debugger.resume();
+
+      assertInstanceOf(DebuggerEvent.Exited.class, target.nextStopOrExit());
+    }
+  }
+
+  @Test
+  void a_failed_swap_leaves_the_breakpoints_as_they_were(@TempDir final Path dir)
+      throws IOException {
+    final Versions versions = prepare(dir, helper(2, "static int extra() { return 9; }"));
+    try (DebugTarget target = DebugTarget.startOn(versions.running().toString(), "PatchMain")) {
+      stopAtSecond(target);
+      final Breakpoints.Info inside = setInsideHelper(target);
+
+      assertThrows(
+          MimirCommandException.class,
+          () -> target.debugger.hotSwap().redefine("PatchHelper", versions.newHelper()));
+
+      target.debugger.resume();
+      assertEquals(Optional.of(inside.id()), target.nextStop().breakpointId());
     }
   }
 }

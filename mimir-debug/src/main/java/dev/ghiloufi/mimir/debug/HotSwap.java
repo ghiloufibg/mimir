@@ -15,8 +15,11 @@ public final class HotSwap {
 
   private final Session session;
   private final ClassCatalog catalog;
+  private final BreakpointManager breakpoints;
 
-  public HotSwap(final Session session, final ClassCatalog catalog) {
+  public HotSwap(
+      final Session session, final ClassCatalog catalog, final BreakpointManager breakpoints) {
+    this.breakpoints = breakpoints;
     this.session = session;
     this.catalog = catalog;
   }
@@ -25,7 +28,7 @@ public final class HotSwap {
    * Method bodies can change. Adding, removing or reordering members, or changing the class
    * hierarchy, is refused by the VM. Frames already running keep executing the old code.
    */
-  public void redefine(final String className, final byte[] classFile) {
+  public List<Breakpoints.Info> redefine(final String className, final byte[] classFile) {
     if (!session.info().capabilities().has(Capability.CAN_REDEFINE_CLASSES)) {
       throw new MimirUsageException("this VM cannot redefine classes");
     }
@@ -37,6 +40,7 @@ public final class HotSwap {
     }
     // Method IDs, line tables and field IDs may all have changed.
     catalog.forget(type);
+    return breakpoints.reapplyFor(className);
   }
 
   private static String explain(final String className, final MimirCommandException e) {

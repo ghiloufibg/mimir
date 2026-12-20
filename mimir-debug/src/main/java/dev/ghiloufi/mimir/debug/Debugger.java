@@ -45,7 +45,7 @@ public final class Debugger implements AutoCloseable {
     this.steps = new StepController(session, runControl);
     this.describer = new LocationDescriber(catalog);
     this.inspector = new Inspector(session, catalog);
-    this.hotSwap = new HotSwap(session, catalog);
+    this.hotSwap = new HotSwap(session, catalog, breakpoints);
     this.loop = Thread.ofVirtual().name("mimir-events").start(this::eventLoop);
   }
 

@@ -54,11 +54,20 @@ public final class BreakpointManager {
     this.resolver = new LocationResolver(catalog);
   }
 
-  public synchronized Info setLine(final String className, final int line) {
+  public Info setLine(final String className, final int line) {
+    return setLine(className, line, Optional.empty(), Optional.empty());
+  }
+
+  public synchronized Info setLine(
+      final String className,
+      final int line,
+      final Optional<String> condition,
+      final Optional<String> logExpression) {
     if (line < 1) {
       throw new MimirUsageException("line must be 1 or greater, got " + line);
     }
-    final Entry entry = new Entry(nextId++, new Spec.Line(className, line));
+    final Entry entry =
+        new Entry(nextId++, new Spec.Line(className, line, condition, logExpression));
     entries.put(entry.id, entry);
     // Registered before the first lookup: a class loading in between would otherwise be missed.
     entry.prepareRequest =

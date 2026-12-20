@@ -10,7 +10,17 @@ public final class Breakpoints {
   private Breakpoints() {}
 
   public sealed interface Spec permits Spec.Line, Spec.Exception {
-    record Line(String className, int line) implements Spec {}
+    /**
+     * With a condition the program only stops when it is true. With a log expression it never
+     * stops: the expression is evaluated and printed each time the line is reached.
+     */
+    record Line(
+        String className, int line, Optional<String> condition, Optional<String> logExpression)
+        implements Spec {
+      public Line(final String className, final int line) {
+        this(className, line, Optional.empty(), Optional.empty());
+      }
+    }
 
     /** An empty class name matches every exception type. */
     record Exception(Optional<String> className, boolean caught, boolean uncaught)

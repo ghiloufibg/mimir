@@ -33,6 +33,7 @@ public final class Debugger implements AutoCloseable {
   private final Inspector inspector;
   private final LinkedBlockingQueue<DebuggerEvent> published = new LinkedBlockingQueue<>();
   private final Thread loop;
+  private volatile BreakpointHooks hooks;
 
   public Debugger(final Session session) {
     this.session = session;
@@ -64,6 +65,11 @@ public final class Debugger implements AutoCloseable {
 
   public LocationDescriber describer() {
     return describer;
+  }
+
+  /** Installs the evaluator used for breakpoint conditions and logpoints. */
+  public void setHooks(final BreakpointHooks hooks) {
+    this.hooks = hooks;
   }
 
   public Session session() {
@@ -106,6 +112,74 @@ public final class Debugger implements AutoCloseable {
     }
   }
 
+  /** True when this hit stops the program, false when it was a logpoint or a false condition. */
+  private boolean handleBreakpoint(final Event.Breakpoint hit) {
+    final Optional<Breakpoints.Info> info = breakpoints.byBreakpointRequest(hit.requestId());
+    final Optional<Breakpoints.Spec.Line> line =
+        info.map(Breakpoints.Info::spec)
+            .filter(Breakpoints.Spec.Line.class::isInstance)
+            .map(Breakpoints.Spec.Line.class::cast);
+    Optional<String> note = Optional.empty();
+    if (line.isPresent()) {
+      final BreakpointHooks active = hooks;
+      final Breakpoints.Spec.Line spec = line.get();
+      if (active == null && (spec.condition().isPresent() || spec.logExpression().isPresent())) {
+        note = Optional.of("no evaluator is available, so the condition was not checked");
+      } else if (spec.logExpression().isPresent()) {
+        logAndResume(info.get().id(), spec.logExpression().get(), hit.thread(), active);
+        return false;
+      } else if (spec.condition().isPresent()) {
+        try {
+          if (!active.holds(hit.thread(), spec.condition().get())) {
+            resumeThread(hit.thread());
+            return false;
+          }
+        } catch (final MimirException e) {
+          // Better to stop at a broken condition than to run past it silently.
+          note =
+              Optional.of(
+                  "condition '%s' failed: %s (stopping)"
+                      .formatted(spec.condition().get(), e.getMessage()));
+        }
+      }
+    }
+    steps.cancel(hit.thread());
+    published.add(
+        new DebuggerEvent.Stopped(
+            StopReason.BREAKPOINT,
+            hit.thread(),
+            hit.location(),
+            info.map(Breakpoints.Info::id),
+            Optional.empty(),
+            note));
+    return true;
+  }
+
+  private void logAndResume(
+      final int breakpointId,
+      final String expression,
+      final ThreadId thread,
+      final BreakpointHooks active) {
+    String text;
+    try {
+      text = active.describe(thread, expression);
+    } catch (final MimirException e) {
+      text = expression + " failed: " + e.getMessage();
+    }
+    published.add(new DebuggerEvent.LogPoint(breakpointId, text));
+    resumeThread(thread);
+  }
+
+  private void resumeThread(final ThreadId thread) {
+    try {
+      runControl.resumeThread(thread);
+    } catch (final MimirConnectionException e) {
+      LOG.log(System.Logger.Level.DEBUG, "session ended before resuming: {0}", e.getMessage());
+    } catch (final MimirException e) {
+      LOG.log(System.Logger.Level.WARNING, "could not resume thread: {0}", e.getMessage());
+    }
+  }
+
   private void handleBatch(final EventBatch batch) {
     boolean stopped = false;
     boolean internalStop = false;
@@ -122,17 +196,7 @@ public final class Debugger implements AutoCloseable {
                 .onClassPrepare(prepare.requestId())
                 .forEach(info -> published.add(new DebuggerEvent.BreakpointResolved(info)));
           }
-          case Event.Breakpoint hit -> {
-            steps.cancel(hit.thread());
-            published.add(
-                new DebuggerEvent.Stopped(
-                    StopReason.BREAKPOINT,
-                    hit.thread(),
-                    hit.location(),
-                    breakpoints.byBreakpointRequest(hit.requestId()).map(info -> info.id()),
-                    Optional.empty()));
-            stopped = true;
-          }
+          case Event.Breakpoint hit -> stopped |= handleBreakpoint(hit);
           case Event.SingleStep step -> {
             steps.cancel(step.thread());
             published.add(
@@ -140,6 +204,7 @@ public final class Debugger implements AutoCloseable {
                     StopReason.STEP,
                     step.thread(),
                     step.location(),
+                    Optional.empty(),
                     Optional.empty(),
                     Optional.empty()));
             stopped = true;
@@ -152,7 +217,8 @@ public final class Debugger implements AutoCloseable {
                     thrown.thread(),
                     thrown.location(),
                     breakpoints.byBreakpointRequest(thrown.requestId()).map(info -> info.id()),
-                    Optional.of(thrown.exception())));
+                    Optional.of(thrown.exception()),
+                    Optional.empty()));
             stopped = true;
           }
         }

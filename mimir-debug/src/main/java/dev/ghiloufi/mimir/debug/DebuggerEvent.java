@@ -11,6 +11,7 @@ public sealed interface DebuggerEvent
     permits DebuggerEvent.VmStarted,
         DebuggerEvent.Stopped,
         DebuggerEvent.BreakpointResolved,
+        DebuggerEvent.LogPoint,
         DebuggerEvent.Exited {
 
   enum StopReason {
@@ -27,11 +28,15 @@ public sealed interface DebuggerEvent
       ThreadId thread,
       Location location,
       Optional<Integer> breakpointId,
-      Optional<ObjectValue> exception)
+      Optional<ObjectValue> exception,
+      Optional<String> note)
       implements DebuggerEvent {}
 
   /** A deferred breakpoint found its class and now has real locations. */
   record BreakpointResolved(Info breakpoint) implements DebuggerEvent {}
+
+  /** A logpoint was reached. The program was not stopped. */
+  record LogPoint(int breakpointId, String text) implements DebuggerEvent {}
 
   record Exited(String reason) implements DebuggerEvent {}
 }

@@ -10,6 +10,7 @@ import dev.ghiloufi.mimir.debug.Breakpoints.Spec;
 import dev.ghiloufi.mimir.debug.Breakpoints.State;
 import dev.ghiloufi.mimir.debug.Debugger;
 import dev.ghiloufi.mimir.debug.DebuggerEvent;
+import dev.ghiloufi.mimir.debug.SourceFinder;
 import dev.ghiloufi.mimir.debug.ValueRenderer;
 import dev.ghiloufi.mimir.eval.Evaluator;
 import dev.ghiloufi.mimir.protocol.command.EventRequestCommands.StepDepth;

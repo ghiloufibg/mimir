@@ -158,4 +158,30 @@ class ConditionIT {
       assertEquals(Optional.of(1), stepped.breakpointId());
     }
   }
+
+  private static long loggedCount(final DebugTarget target) {
+    return target.seen().stream()
+        .filter(LogPoint.class::isInstance)
+        .filter(event -> ((LogPoint) event).text().equals("logged x"))
+        .count();
+  }
+
+  @Test
+  void a_logpoint_with_a_false_condition_never_logs_and_with_a_true_one_always_does() {
+    for (final String condition : new String[] {"false", "true"}) {
+      try (DebugTarget target = DebugTarget.start("Loop")) {
+        target.awaitVmStarted();
+        target.debugger.setHooks(new StubHooks());
+        target
+            .debugger
+            .breakpoints()
+            .setLine(
+                FixtureSource.className("Loop"), body(), Optional.of(condition), Optional.of("x"));
+        target.debugger.resume();
+
+        assertInstanceOf(DebuggerEvent.Exited.class, target.nextStopOrExit());
+        assertEquals(condition.equals("true") ? 5 : 0, loggedCount(target), condition);
+      }
+    }
+  }
 }

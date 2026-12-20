@@ -6,6 +6,7 @@ import dev.ghiloufi.mimir.core.id.ThreadId;
 import dev.ghiloufi.mimir.debug.Debugger;
 import dev.ghiloufi.mimir.debug.Inspector.Variable;
 import dev.ghiloufi.mimir.debug.LocationDescriber.Described;
+import dev.ghiloufi.mimir.debug.SourceFinder;
 import dev.ghiloufi.mimir.debug.ValueRenderer;
 import dev.ghiloufi.mimir.model.FanOut;
 import dev.ghiloufi.mimir.model.FrameMirror;

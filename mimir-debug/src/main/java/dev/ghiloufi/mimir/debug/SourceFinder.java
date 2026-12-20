@@ -1,4 +1,4 @@
-package dev.ghiloufi.mimir.cli;
+package dev.ghiloufi.mimir.debug;
 
 import java.io.File;
 import java.io.IOException;
@@ -9,18 +9,18 @@ import java.util.List;
 import java.util.Optional;
 
 /** Finds source files for classes by searching a path, the way javac's -sourcepath does. */
-final class SourceFinder {
+public final class SourceFinder {
 
-  static final String DEFAULT_PATH =
+  public static final String DEFAULT_PATH =
       String.join(File.pathSeparator, ".", "src/main/java", "src/test/java");
 
   private final List<Path> roots;
 
-  SourceFinder(final List<Path> roots) {
+  public SourceFinder(final List<Path> roots) {
     this.roots = List.copyOf(roots);
   }
 
-  static SourceFinder fromPath(final String sourcePath) {
+  public static SourceFinder fromPath(final String sourcePath) {
     return new SourceFinder(
         Arrays.stream(sourcePath.split(java.util.regex.Pattern.quote(File.pathSeparator)))
             .filter(part -> !part.isBlank())
@@ -28,7 +28,7 @@ final class SourceFinder {
             .toList());
   }
 
-  List<Path> roots() {
+  public List<Path> roots() {
     return roots;
   }
 
@@ -36,7 +36,7 @@ final class SourceFinder {
    * The file name comes from the class's SourceFile attribute and the directory from its package,
    * so Outer$Inner is found in Outer's file.
    */
-  Optional<Path> find(final String className, final String fileName) {
+  public Optional<Path> find(final String className, final String fileName) {
     final int lastDot = className.lastIndexOf('.');
     final String packagePath = lastDot < 0 ? "" : className.substring(0, lastDot).replace('.', '/');
     for (final Path root : roots) {
@@ -48,7 +48,7 @@ final class SourceFinder {
     return Optional.empty();
   }
 
-  Optional<List<String>> read(final Path file) {
+  public Optional<List<String>> read(final Path file) {
     try {
       return Optional.of(Files.readAllLines(file));
     } catch (final IOException e) {

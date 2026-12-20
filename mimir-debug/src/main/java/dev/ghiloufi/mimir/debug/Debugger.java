@@ -131,21 +131,27 @@ public final class Debugger implements AutoCloseable {
       final Breakpoints.Spec.Line spec = line.get();
       if (active == null && (spec.condition().isPresent() || spec.logExpression().isPresent())) {
         note = Optional.of("no evaluator is available, so the condition was not checked");
-      } else if (spec.logExpression().isPresent()) {
-        logAndResume(info.get().id(), spec.logExpression().get(), hit.thread(), active);
-        return false;
-      } else if (spec.condition().isPresent()) {
-        try {
-          if (!active.holds(hit.thread(), spec.condition().get())) {
-            resumeThread(hit.thread());
-            return false;
+      } else {
+        boolean conditionBroken = false;
+        if (spec.condition().isPresent()) {
+          try {
+            if (!active.holds(hit.thread(), spec.condition().get())) {
+              resumeThread(hit.thread());
+              return false;
+            }
+          } catch (final MimirException e) {
+            // Better to stop at a broken condition than to run past it silently.
+            conditionBroken = true;
+            note =
+                Optional.of(
+                    "condition '%s' failed: %s (stopping)"
+                        .formatted(spec.condition().get(), e.getMessage()));
           }
-        } catch (final MimirException e) {
-          // Better to stop at a broken condition than to run past it silently.
-          note =
-              Optional.of(
-                  "condition '%s' failed: %s (stopping)"
-                      .formatted(spec.condition().get(), e.getMessage()));
+        }
+        // A logpoint with a condition logs only when the condition holds.
+        if (spec.logExpression().isPresent() && !conditionBroken) {
+          logAndResume(info.get().id(), spec.logExpression().get(), hit.thread(), active);
+          return false;
         }
       }
     }

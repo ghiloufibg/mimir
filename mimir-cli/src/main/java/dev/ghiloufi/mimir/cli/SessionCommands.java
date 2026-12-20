@@ -3,6 +3,7 @@ package dev.ghiloufi.mimir.cli;
 import dev.ghiloufi.mimir.core.MimirUsageException;
 import dev.ghiloufi.mimir.core.config.MimirConfig;
 import dev.ghiloufi.mimir.debug.Debugger;
+import dev.ghiloufi.mimir.debug.SourceFinder;
 import dev.ghiloufi.mimir.eval.Evaluator;
 import dev.ghiloufi.mimir.session.LaunchSpec;
 import dev.ghiloufi.mimir.session.Launcher;

@@ -1,0 +1,102 @@
+# Mímir
+
+A command-line JVM debugger written from scratch on the Java Debug Wire Protocol (JDWP). It attaches to a running JVM or launches one, sets breakpoints, steps, inspects threads, frames, locals and objects, and evaluates expressions. It is a learning project: no JDI, and no third-party runtime dependencies. Everything is written on the JDK.
+
+`mimir-PROJECT.md` holds the goals and the phase plan.
+
+## Requirements
+
+- JDK 25 and Maven 3.9 to build (the wrapper `mvnw` is included).
+- Target JVMs: JDK 21 or later.
+
+## Build and test
+
+```
+./mvnw verify          # unit tests, format check and integration tests against real JVMs
+./mvnw test            # unit tests and format check only (what the pre-commit hook runs)
+sh hooks/install.sh    # install the git hooks once per clone
+```
+
+The build produces one runnable jar: `mimir-cli/target/mimir.jar`.
+
+## Use
+
+```
+java -jar mimir-cli/target/mimir.jar info 5005                 # facts about a JVM listening on 5005
+java -jar mimir-cli/target/mimir.jar threads host:5005
+java -jar mimir-cli/target/mimir.jar classes 5005 java.util    # loaded classes matching a name
+java -jar mimir-cli/target/mimir.jar attach 5005               # interactive session on a running JVM
+java -jar mimir-cli/target/mimir.jar launch --cp app.jar com.example.Main arg1
+```
+
+A target JVM waits for the debugger when started with
+`-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=*:5005`.
+`launch` does this for you, with Mímir listening and the target connecting.
+
+Global options: `--trace-wire` (log every packet), `--debug`, `--config <file>`, `--sourcepath <dirs>`.
+
+Exit codes: 0 success, 1 user error, 2 connection failure. Errors are one line on stderr.
+
+### Inside `attach` and `launch`
+
+| Command | What it does |
+|---|---|
+| `break <class>:<line>` | Line breakpoint. Works before the class is loaded. A line without code moves to the next line with code and says so. |
+| `catch <class\|any> [caught\|uncaught\|all]` | Stop on exceptions. |
+| `delete <id>`, `breakpoints` | Remove or list breakpoints. |
+| `run` / `continue` | Resume the program. |
+| `step`, `next`, `finish` | Step into, over, or out. JDK internals are skipped. |
+| `where [n]`, `frame <n>`, `locals`, `list` | Stack, frame selection, variables, source around the line. |
+| `threads [--virtual] [--limit n]` | Platform threads, and a count of virtual threads unless asked. |
+| `print <expr>`, `set <var> = <expr>` | Evaluate in the selected frame. |
+| `help`, `quit` | |
+
+### Expressions
+
+Literals (int, long, float, double, char, string, boolean, null), locals, `this`, fields, static members by simple or
+qualified class name, array indexing and `.length`, arithmetic with Java promotion rules, comparisons, `&&`, `||`,
+`!`, `?:`, method calls with overload resolution, and assignment to locals, fields, statics and array elements.
+
+**Method calls and string literals run in the target.** A call resumes the stopped thread for its duration, so
+other threads can run, and the call can change program state. Calls need a thread stopped at a breakpoint or step.
+A call that does not return within `eval.timeout.seconds` is reported as timed out, but it cannot be cancelled and
+the thread stays busy in it. Boxing and varargs are not supported.
+
+## Configuration
+
+A `.properties` file, read from `--config`, then `./mimir.properties`, then `~/.mimir/mimir.properties`.
+
+| Key | Default |
+|---|---|
+| `connect.timeout.seconds` | 10 |
+| `request.timeout.seconds` | 30 |
+| `max.frame.bytes` | 67108864 |
+| `eval.timeout.seconds` | 5 |
+| `eval.sideeffects` | `true` (`false` rejects calls and assignments) |
+| `sourcepath` | `.`, `src/main/java`, `src/test/java` |
+
+## Limits worth knowing
+
+- A JDWP agent started with `server=y` accepts one debugger per run, and detaching ends that chance.
+- Virtual threads are listed only if the target runs the agent with `includevirtualthreads=y`. `launch` sets it.
+- A line in a nested class resolves exactly only once that class is loaded. Before that it can move to a later line of the outer class.
+- Events that arrive while you are at the prompt are shown before the next prompt, not in the middle of typing.
+- Line editing is plain line input. History and tab completion are not implemented.
+- Not implemented: field watchpoints, hot swap, conditional breakpoints, a Debug Adapter Protocol server.
+
+## Layout
+
+```
+mimir-core        exceptions, ids, logging, configuration
+mimir-transport   socket, handshake, framing
+mimir-protocol    commands, replies, events and their codecs (no I/O)
+mimir-session     reader thread, request correlation, event queue, launch
+mimir-model       thread and frame mirrors, stale-handle detection, pinning
+mimir-debug       breakpoints, stepping, inspection, value rendering
+mimir-eval        expression parser and remote evaluator
+mimir-cli         REPL and commands
+mimir-fixtures    target programs for the integration tests
+```
+
+Each layer depends only on the ones below it. `ArchitectureTest` enforces this and the no-JDI rule. JDI is used only
+in tests, as an oracle: `DifferentialIT` compares Mímir's frames and locals with what the JDK's own debugger API reports.

@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-`mimir-PROJECT.md` is the source of truth for scope, phases and conventions. Read it before starting work and keep it in sync if a decision changes. The Maven multi-module skeleton exists (milestone M0); modules fill in milestone by milestone.
+`mimir-PROJECT.md` is the source of truth for scope, phases and conventions. Read it before starting work and keep it in sync if a decision changes. Milestones M0 to M8 are implemented: transport, protocol, session, mirrors, breakpoints and stepping, inspection, expression evaluation, an interactive REPL and a runnable jar (`mimir-cli/target/mimir.jar`). `README.md` documents usage, configuration and known limits. Phase 6 stretch goals (watchpoints, hot swap, conditional breakpoints, DAP server, raw-mode line editor) are not done.
+
+Test layout: unit tests run in surefire. `*IT` classes run in failsafe against real JVMs started from `mimir-fixtures`, which carry `// BP:name` marker comments so tests look up line numbers instead of hard-coding them. `ArchitectureTest` (in `mimir-cli`) enforces the layering rules and the no-JDI rule.
 
 ## Commands
 
@@ -12,9 +14,12 @@ Use the wrapper (`./mvnw`, `mvnw.cmd` on Windows cmd). Maven 3.9+ and JDK 25 are
 - Install git hooks once per clone: `sh hooks/install.sh`
 - Unit tests and format check (what the pre-commit hook runs): `./mvnw test`
 - Full gate including integration tests (`*IT`): `./mvnw verify`
-- Single test class: `./mvnw test -pl mimir-protocol -Dtest=IdSizesTest`
-- Single test method: `./mvnw test -pl mimir-protocol -Dtest=IdSizesTest#round_trip`
-- Auto-format: `./mvnw com.spotify.fmt:fmt-maven-plugin:format`
+- Always pass `-am` with `-pl` (a module cannot resolve its parent POM otherwise), plus `-Dsurefire.failIfNoSpecifiedTests=false` when selecting tests.
+- Single unit test class: `./mvnw test -pl mimir-protocol -am -Dtest=PacketCodecTest -Dsurefire.failIfNoSpecifiedTests=false`
+- Single test method: `... -Dtest=PacketCodecTest#command_with_data_round_trips`
+- Single integration test: `./mvnw verify -pl mimir-debug -am -Dit.test=BreakpointIT -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false`
+- Format before committing (the build fails on unformatted code): `./mvnw com.spotify.fmt:fmt-maven-plugin:format`
+- Run the tool: `java -jar mimir-cli/target/mimir.jar <command>` after `./mvnw package`
 
 ## What Mímir is
 

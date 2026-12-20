@@ -24,8 +24,8 @@ class JdwpListenerTest {
                       socket.getOutputStream().write(frame);
                       socket.getOutputStream().flush();
                       socket.getInputStream().read();
-                    } catch (final java.io.IOException e) {
-                      throw new IllegalStateException(e);
+                    } catch (final java.io.IOException ignored) {
+                      // the transport under test closes first, which resets this side
                     }
                   });
 

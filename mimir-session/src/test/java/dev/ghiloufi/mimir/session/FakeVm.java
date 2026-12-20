@@ -28,6 +28,17 @@ final class FakeVm implements JdwpTransport {
     this.responder = responder;
   }
 
+  /** Answers the three startup commands with an 8-byte-ID VM and ignores everything else. */
+  static List<byte[]> healthy(final CommandPacket command) {
+    final int id = command.id();
+    return switch (command.command()) {
+      case 7 -> List.of(reply(id, 0, idSizesData(8)));
+      case 1 -> List.of(reply(id, 0, versionData()));
+      case 17 -> List.of(reply(id, 0, capabilitiesData(2, 7)));
+      default -> List.of();
+    };
+  }
+
   static byte[] reply(final int id, final int errorCode, final byte[] data) {
     return PacketCodec.encode(new ReplyPacket(id, errorCode, data));
   }

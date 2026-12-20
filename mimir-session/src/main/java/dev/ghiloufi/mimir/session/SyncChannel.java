@@ -30,6 +30,10 @@ public final class SyncChannel {
     this.transport = transport;
   }
 
+  public int nextRequestId() {
+    return nextId;
+  }
+
   public void useIdSizes(final IdSizes negotiated) {
     this.sizes = negotiated;
   }

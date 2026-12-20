@@ -7,7 +7,8 @@ public abstract sealed class MimirException extends RuntimeException
         MimirStaleHandleException,
         MimirEvaluationException,
         MimirTimeoutException,
-        MimirConfigException {
+        MimirConfigException,
+        MimirUsageException {
 
   protected MimirException(final String message) {
     super(message);

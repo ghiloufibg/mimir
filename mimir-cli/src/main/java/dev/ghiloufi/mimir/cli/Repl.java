@@ -60,6 +60,7 @@ public final class Repl {
   public void run() {
     waitForStartup();
     while (!quit) {
+      drainPendingEvents();
       out.print("mimir> ");
       out.flush();
       final String line;
@@ -262,6 +263,20 @@ public final class Repl {
             });
   }
 
+  /**
+   * Events that arrived while the user was at the prompt (another thread hit a breakpoint, the
+   * program ended) are reported before the next prompt, never in the middle of typing.
+   */
+  private void drainPendingEvents() {
+    while (true) {
+      final Optional<DebuggerEvent> event = debugger.nextEvent(Duration.ZERO);
+      if (event.isEmpty()) {
+        return;
+      }
+      report(event.get());
+    }
+  }
+
   /** Blocks until the target stops again or ends, printing what happens on the way. */
   private void awaitStop() {
     while (true) {
@@ -290,9 +305,14 @@ public final class Repl {
         return false;
       }
       case DebuggerEvent.Stopped stopped -> {
+        final boolean otherThread =
+            currentThread.isPresent() && !currentThread.get().equals(stopped.thread());
         currentThread = Optional.of(stopped.thread());
         inspection.onStop();
         out.println(describeStop(stopped));
+        if (otherThread) {
+          out.println("Current thread is now " + debugger.vm().thread(stopped.thread()).name());
+        }
         return true;
       }
       case DebuggerEvent.Exited exited -> {

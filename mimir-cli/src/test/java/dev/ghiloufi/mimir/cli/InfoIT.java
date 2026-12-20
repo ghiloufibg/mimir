@@ -59,6 +59,39 @@ class InfoIT {
     }
   }
 
+  private String stderrDuring(final String... args) throws Exception {
+    final ByteArrayOutputStream captured = new ByteArrayOutputStream();
+    final PrintStream original = System.err;
+    System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
+    try {
+      assertEquals(0, run(args), err.toString(StandardCharsets.UTF_8));
+    } finally {
+      System.setErr(original);
+    }
+    return captured.toString(StandardCharsets.UTF_8);
+  }
+
+  @Test
+  void trace_wire_logs_every_packet_in_readable_form() throws Exception {
+    try (TargetJvm target = TargetJvm.start("dev.ghiloufi.mimir.fixtures.Counter")) {
+      final String log = stderrDuring("--trace-wire", "info", target.address());
+
+      assertTrue(log.contains("[mimir.wire] >> command id=1 set=1 cmd=7 (no data)"), log);
+      assertTrue(log.contains("[mimir.wire] << reply   id=1 error=0 "), log);
+      assertTrue(log.contains("cmd=17"), "capabilities request is traced: " + log);
+      assertTrue(log.lines().filter(line -> line.contains(">>")).count() >= 5, log);
+    }
+  }
+
+  @Test
+  void wire_tracing_is_off_unless_asked_for() throws Exception {
+    try (TargetJvm target = TargetJvm.start("dev.ghiloufi.mimir.fixtures.Counter")) {
+      final String log = stderrDuring("info", target.address());
+
+      assertTrue(!log.contains("mimir.wire"), log);
+    }
+  }
+
   @Test
   void detaching_lets_the_suspended_target_run_on() throws Exception {
     // The agent accepts one debugger per run, so the proof of a clean detach is that the target,

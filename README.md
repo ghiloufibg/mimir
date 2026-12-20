@@ -128,3 +128,18 @@ expandable variables (objects and arrays), `evaluate`, `setVariable` for locals,
 It is tested with a scripted client over a real socket and over the packaged jar's standard input and output, not yet
 with a real editor. Wiring it into an editor needs that editor's own debugger-registration mechanism, which this
 repository does not provide.
+
+## Checking the same behaviour on Linux
+
+On a Windows or macOS machine, `ContainerParityIT` runs the packaged jar inside a small Linux container and compares it
+with the host: the same scripted debugging session must print the same transcript, and errors must give the same exit
+code. It is off by default, so an ordinary build never needs Docker:
+
+```
+./mvnw verify -pl mimir-cli -am -Dmimir.containers=true -Dit.test=ContainerParityIT -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false
+```
+
+It uses the `eclipse-temurin:25-jre` image (override with `-Dmimir.container.image`), which must already be pulled. Each
+run is capped at 512 MB and 2 CPUs, removes its container, and mounts the build output read-only. It drives the `docker`
+command line directly, because the project allows no third-party test libraries. A container shares the host's Linux
+kernel, so this checks Linux, not macOS. The macOS terminal constants still need a run on a real Mac.

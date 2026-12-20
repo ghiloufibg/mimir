@@ -20,6 +20,7 @@ Use the wrapper (`./mvnw`, `mvnw.cmd` on Windows cmd). Maven 3.9+ and JDK 25 are
 - Single integration test: `./mvnw verify -pl mimir-debug -am -Dit.test=BreakpointIT -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false`
 - Format before committing (the build fails on unformatted code): `./mvnw com.spotify.fmt:fmt-maven-plugin:format`
 - Run the tool: `java -jar mimir-cli/target/mimir.jar <command>` after `./mvnw package`
+- Same behaviour in a Linux container (opt-in, needs Docker and the image): add `-Dmimir.containers=true -Dit.test=ContainerParityIT`, see README. No Testcontainers: test scope allows JUnit 5 and JDI only.
 
 ## What Mímir is
 

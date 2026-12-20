@@ -100,6 +100,11 @@
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-failsafe-plugin</artifactId>
           <version>3.7.0</version>
+          <configuration>
+            <systemPropertyVariables>
+              <fixtures.dir>${maven.multiModuleProjectDirectory}/mimir-fixtures/target/classes</fixtures.dir>
+            </systemPropertyVariables>
+          </configuration>
         </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>

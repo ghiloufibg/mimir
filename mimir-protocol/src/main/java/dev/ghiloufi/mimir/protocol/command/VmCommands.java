@@ -32,6 +32,10 @@ public final class VmCommands {
       this.code = code;
     }
 
+    public int code() {
+      return code;
+    }
+
     public static TypeTag fromCode(final int code) {
       for (final TypeTag tag : values()) {
         if (tag.code == code) {
@@ -250,6 +254,11 @@ public final class VmCommands {
     @Override
     public int command() {
       return 9;
+    }
+
+    @Override
+    public boolean resumesExecution() {
+      return true;
     }
 
     @Override

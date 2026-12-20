@@ -82,7 +82,9 @@ public final class Launcher {
   private static Process start(final LaunchSpec spec, final int port) {
     final List<String> command = new ArrayList<>();
     command.add(spec.javaExecutable().toString());
-    command.add("-agentlib:jdwp=transport=dt_socket,server=n,suspend=y,address=127.0.0.1:" + port);
+    command.add(
+        "-agentlib:jdwp=transport=dt_socket,server=n,suspend=y,includevirtualthreads=y,address=127.0.0.1:"
+            + port);
     command.addAll(spec.jvmArgs());
     command.add("-cp");
     command.add(spec.classpath());

@@ -63,6 +63,14 @@ public final class ThreadMirror {
     return frames;
   }
 
+  /** A window of the stack, so a deep recursion is never read whole. Not cached. */
+  public List<FrameMirror> frames(final int start, final int length) {
+    final long epoch = vm.epochOf(id);
+    return vm.session().send(new ThreadCommands.Frames(id, start, length)).stream()
+        .map(info -> new FrameMirror(vm, this, info, epoch))
+        .toList();
+  }
+
   long currentEpoch() {
     return vm.epochOf(id);
   }

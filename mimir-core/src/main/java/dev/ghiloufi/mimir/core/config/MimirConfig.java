@@ -44,6 +44,13 @@ public final class MimirConfig {
     return new MimirConfig(merged);
   }
 
+  /** A copy with one value replaced, for settings given on the command line. */
+  public MimirConfig with(final String key, final String value) {
+    final Map<String, String> copy = new HashMap<>(values);
+    copy.put(key, value);
+    return new MimirConfig(copy);
+  }
+
   public Optional<String> get(final String key) {
     return Optional.ofNullable(values.get(key));
   }

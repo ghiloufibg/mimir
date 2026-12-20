@@ -30,6 +30,7 @@ public final class Debugger implements AutoCloseable {
   private final BreakpointManager breakpoints;
   private final StepController steps;
   private final LocationDescriber describer;
+  private final Inspector inspector;
   private final LinkedBlockingQueue<DebuggerEvent> published = new LinkedBlockingQueue<>();
   private final Thread loop;
 
@@ -41,6 +42,7 @@ public final class Debugger implements AutoCloseable {
     this.breakpoints = new BreakpointManager(session, catalog);
     this.steps = new StepController(session, runControl);
     this.describer = new LocationDescriber(catalog);
+    this.inspector = new Inspector(session, catalog);
     this.loop = Thread.ofVirtual().name("mimir-events").start(this::eventLoop);
   }
 
@@ -54,6 +56,10 @@ public final class Debugger implements AutoCloseable {
 
   public BreakpointManager breakpoints() {
     return breakpoints;
+  }
+
+  public Inspector inspector() {
+    return inspector;
   }
 
   public LocationDescriber describer() {

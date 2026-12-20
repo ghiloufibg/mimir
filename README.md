@@ -27,6 +27,8 @@ java -jar mimir-cli/target/mimir.jar threads host:5005
 java -jar mimir-cli/target/mimir.jar classes 5005 java.util    # loaded classes matching a name
 java -jar mimir-cli/target/mimir.jar attach 5005               # interactive session on a running JVM
 java -jar mimir-cli/target/mimir.jar launch --cp app.jar com.example.Main arg1
+java -jar mimir-cli/target/mimir.jar dap                       # Debug Adapter Protocol server on stdio
+java -jar mimir-cli/target/mimir.jar dap --port 4711           # or on a loopback port
 ```
 
 A target JVM waits for the debugger when started with
@@ -43,7 +45,9 @@ Exit codes: 0 success, 1 user error, 2 connection failure. Errors are one line o
 |---|---|
 | `break <class>:<line> [if <condition>]` | Line breakpoint, optionally only when the condition is true. Works before the class is loaded. A line without code moves to the next line with code and says so. A condition that cannot be evaluated stops the program and says why. |
 | `log <class>:<line> <expression>` | Logpoint: print the expression each time the line is reached, without stopping. |
-| `catch <class\|any> [caught\|uncaught\|all]` | Stop on exceptions. |
+| `catch <class|any> [caught|uncaught|all]` | Stop on exceptions. |
+| `watch <class>.<field> [access|modify|all]` | Stop when a field is written (the default), read, or both. The class must be loaded. A write stops before it happens and shows the value about to be stored. |
+| `redefine <class> <file.class>` | Hot swap: replace the code of a loaded class. Method bodies only; the VM refuses added or removed members. Calls made afterwards use the new code, frames already running keep the old. |\|any> [caught\|uncaught\|all]` | Stop on exceptions. |
 | `delete <id>`, `breakpoints` | Remove or list breakpoints. |
 | `run` / `continue` | Resume the program. |
 | `step`, `next`, `finish` | Step into, over, or out. JDK internals are skipped. |
@@ -51,6 +55,8 @@ Exit codes: 0 success, 1 user error, 2 connection failure. Errors are one line o
 | `threads [--virtual] [--limit n]` | Platform threads, and a count of virtual threads unless asked. |
 | `print <expr>`, `set <var> = <expr>` | Evaluate in the selected frame. |
 | `help`, `quit` | |
+
+On a terminal (Linux), the prompt is a line editor: arrow keys, Home/End, Ctrl-A/E/K/U/W, history with Up/Down, and Tab completion of commands and, for `break`, `log`, `watch`, `catch` and `redefine`, of loaded class names. History is kept in `~/.mimir/history`.
 
 ### Expressions
 
@@ -75,6 +81,8 @@ A `.properties` file, read from `--config`, then `./mimir.properties`, then `~/.
 | `eval.timeout.seconds` | 5 |
 | `eval.sideeffects` | `true` (`false` rejects calls and assignments) |
 | `sourcepath` | `.`, `src/main/java`, `src/test/java` |
+| `history.file` | `~/.mimir/history` (`none` turns history off) |
+| `history.size` | 500 |
 
 ## Limits worth knowing
 
@@ -82,9 +90,14 @@ A `.properties` file, read from `--config`, then `./mimir.properties`, then `~/.
 - Virtual threads are listed only if the target runs the agent with `includevirtualthreads=y`. `launch` sets it.
 - A line in a nested class resolves exactly only once that class is loaded. Before that it can move to a later line of the outer class.
 - Events that arrive while you are at the prompt are shown before the next prompt, not in the middle of typing.
-- Line editing is plain line input. History and tab completion are not implemented.
 - Conditions and logpoint expressions are evaluated like `print`, so a method call in one runs in the target on every hit.
-- Not implemented: field watchpoints, hot swap, a Debug Adapter Protocol server, a raw-mode line editor.
+- The line editor needs a real terminal on Linux. It is tested on Linux through a pseudo-terminal. macOS uses the
+  same code with different termios constants that are written down but not tested, and Windows keeps plain line input
+  with no history or completion. Lines longer than the terminal width redraw poorly.
+- After a hot swap, line breakpoints inside the swapped class are set again against the new code, because the VM drops them.
+- A method call from `print` that runs into a breakpoint cannot finish until you `continue`. It is reported as timed out, and the stop is reported as usual.
+- A field watchpoint stops before a write: the stop shows the value about to be stored, and the field still holds the old one.
+- Watchpoints and conditions make the target slower, since the VM reports every matching event.
 
 ## Layout
 
@@ -96,9 +109,22 @@ mimir-session     reader thread, request correlation, event queue, launch
 mimir-model       thread and frame mirrors, stale-handle detection, pinning
 mimir-debug       breakpoints, stepping, inspection, value rendering
 mimir-eval        expression parser and remote evaluator
+mimir-dap         Debug Adapter Protocol server (hand-written JSON and framing)
 mimir-cli         REPL and commands
 mimir-fixtures    target programs for the integration tests
 ```
 
 Each layer depends only on the ones below it. `ArchitectureTest` enforces this and the no-JDI rule. JDI is used only
 in tests, as an oracle: `DifferentialIT` compares Mímir's frames and locals with what the JDK's own debugger API reports.
+
+## Debug Adapter Protocol
+
+`mimir dap` speaks the Debug Adapter Protocol, so an editor can use Mímir as its debugger backend. It supports
+`launch` (with `mainClass`, `classpath`, `args`, `vmArgs`, `sourcePath`) and `attach` (`host`, `port`), source
+breakpoints with conditions and log messages, exception filters (`caught`, `uncaught`), threads, stack traces, scopes,
+expandable variables (objects and arrays), `evaluate`, `setVariable` for locals, `continue`, `next`, `stepIn`,
+`stepOut` and `disconnect`. `pause` is not supported, because the target only stops at breakpoints and steps.
+
+It is tested with a scripted client over a real socket and over the packaged jar's standard input and output, not yet
+with a real editor. Wiring it into an editor needs that editor's own debugger-registration mechanism, which this
+repository does not provide.

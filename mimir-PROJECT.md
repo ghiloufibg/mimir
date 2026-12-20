@@ -143,6 +143,7 @@ Strict layering. Each layer depends only on the one below it, so each can be tes
   - `mimir-model`: mirror objects, cache invalidation, collection pinning.
   - `mimir-debug`: breakpoints, stepping, inspection services.
   - `mimir-eval`: expression parser and remote evaluator.
+  - `mimir-dap`: Debug Adapter Protocol server with hand-written JSON and framing.
   - `mimir-cli`: REPL, commands, hand-written argument parser and line editor.
   - `mimir-fixtures`: target programs used by integration tests.
 - **Repo hygiene**: commit only essential source code and config files. No generated reports or ad-hoc markdown files, except `CLAUDE.md` and `README.md`. A `claudedocs/` folder is gitignored.

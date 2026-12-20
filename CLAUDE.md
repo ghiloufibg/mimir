@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-`mimir-PROJECT.md` is the source of truth for scope, phases and conventions. Read it before starting work and keep it in sync if a decision changes. Milestones M0 to M8 are implemented: transport, protocol, session, mirrors, breakpoints and stepping, inspection, expression evaluation, an interactive REPL and a runnable jar (`mimir-cli/target/mimir.jar`). `README.md` documents usage, configuration and known limits. Conditional breakpoints and logpoints (M9) are done. Field watchpoints, hot swap, a DAP server and a raw-mode line editor are not.
+`mimir-PROJECT.md` is the source of truth for scope, phases and conventions. Read it before starting work and keep it in sync if a decision changes. Milestones M0 to M9 are implemented: transport, protocol, session, mirrors, breakpoints (line, exception, conditional, logpoints, field watchpoints) and stepping, inspection, expression evaluation, hot swap, an interactive REPL with a raw-mode line editor, a Debug Adapter Protocol server and a runnable jar (`mimir-cli/target/mimir.jar`). `README.md` documents usage, configuration and known limits. Platform caveat: the raw-mode editor is verified on Linux only (macOS termios constants are untested), and Windows keeps plain line input.
 
 Test layout: unit tests run in surefire. `*IT` classes run in failsafe against real JVMs started from `mimir-fixtures`, which carry `// BP:name` marker comments so tests look up line numbers instead of hard-coding them. `ArchitectureTest` (in `mimir-cli`) enforces the layering rules and the no-JDI rule.
 
@@ -44,7 +44,7 @@ Strict layering: each layer depends only on the one below, and each is testable 
 6. **Evaluation**: hand-written lexer and recursive-descent parser, evaluated remotely. Method calls use `InvokeMethod` with the single-threaded option by default.
 7. **CLI**: a `jdb`-style REPL.
 
-Planned Maven modules: `mimir-core`, `mimir-transport`, `mimir-protocol`, `mimir-session`, `mimir-model`, `mimir-debug`, `mimir-eval`, `mimir-cli`, `mimir-fixtures` (target programs for integration tests).
+Maven modules: `mimir-core`, `mimir-transport`, `mimir-protocol`, `mimir-session`, `mimir-model`, `mimir-debug`, `mimir-eval`, `mimir-dap`, `mimir-cli`, `mimir-fixtures` (target programs for integration tests). `mimir-dap` sits above `mimir-eval`, below `mimir-cli`, and must never write to standard output: that stream carries the protocol (`ArchitectureTest` checks it).
 
 Non-obvious JDWP facts that shape the code:
 - Frame IDs are valid only while the thread stays suspended. Object IDs can be GC'd unless pinned with `DisableCollection`, which must always be released.

@@ -40,10 +40,10 @@ This rule is enforced: `maven-enforcer-plugin` with a `bannedDependencies` rule 
 - **Virtual threads**: one reader thread demultiplexing the socket, plus cheap waiting threads for blocking request/reply calls.
 - **Sealed interfaces and records**: JDWP commands, replies, events, tagged values and locations are each a sealed hierarchy of records. Decoding becomes exhaustive pattern matching, and the compiler flags any event kind you forgot to handle.
 - **Pattern matching for switch**: event dispatch and value rendering.
-- **Structured concurrency**: fan-out reads, such as fetching every frame's variables or every thread's status in parallel, with a shared deadline and automatic cancellation.
+- **Fan-out on virtual threads**: reads such as fetching every frame's variables or every thread's status run in parallel with a shared deadline and cancellation, through a small hand-written `FanOut` helper. `StructuredTaskScope` is still a preview API in Java 25, so it is not used.
 - **Scoped values**: carry the current session, thread and frame context through the command and evaluation path without `ThreadLocal`.
 
-Target JVMs can be any version that ships JDWP. The protocol is backwards compatible, and Mímir must check which capabilities are available instead of assuming them.
+Target JVMs: JDK 21 and later. The protocol is backwards compatible, and Mímir must check which capabilities are available instead of assuming them.
 
 ## How JDWP works (the parts that shape the design)
 
@@ -126,9 +126,9 @@ Strict layering. Each layer depends only on the one below it, so each can be tes
 - **Git hooks**:
   - `commit-msg` hook rejecting any commit message that mentions an AI assistant (Claude, Copilot, ChatGPT, etc.).
   - Commit messages follow Conventional Commits style: prefix (`feat`, `fix`, `chore`, `refactor`, `docs`, `test`, ...), short subject, max 3 lines total.
-  - `pre-commit` hook running `mvn verify` (build + tests) and blocking the commit on failure.
+  - `pre-commit` hook running the unit tests (surefire) and blocking the commit on failure. Integration tests (failsafe) run under the full `mvn verify`.
 - **Code style**: clean, self-documenting code (clear names, small methods) preferred over Javadoc/comments. Add a comment only where logic is genuinely complex or non-obvious (e.g. ID-size-dependent decoding, line table edge cases, invoke-method threading rules). Applies to test code as well as production code.
-- **Naming convention**: standard Java `camelCase` for all regular methods. Only test methods annotated `@Test` use `snake_case`, for readable test names. Enforced via a Checkstyle `MethodName` rule scoped to `@Test`-annotated methods, not Google Java Format.
+- **Naming convention**: standard Java `camelCase` for all regular methods. Only test methods annotated `@Test` use `snake_case`, for readable test names. This is a convention and is not enforced by Checkstyle.
 - **Test coverage**: tests must cover both normal/happy paths and exception/error paths (e.g. handshake mismatch, unknown command set, target killed mid-command, stale frame ID after resume, collected object, class compiled without debug info, breakpoint on a line with no code, invoke timeout), not just the success case.
 - **Error types**: Mímir-specific failures use dedicated unchecked exception types in `mimir-core` (e.g. `MimirConnectionException`, `MimirProtocolException`, `MimirCommandException` carrying the JDWP error code, `MimirStaleHandleException`, `MimirEvaluationException`), all extending `RuntimeException`. No checked exceptions anywhere in the project. The CLI turns them into one-line messages, not stack traces.
 - **Immutability**: immutable data structures (records, `List.of`/unmodifiable collections) preferred over mutable ones wherever feasible. Every protocol message is an immutable record. Deliberate exceptions: the pending-request map and the mirror cache are mutable by necessity, each owned by a single component.

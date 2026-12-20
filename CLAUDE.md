@@ -13,7 +13,9 @@ When the Maven project is created, record the real build and single-test command
 A command-line JVM debugger written from scratch on the Java Debug Wire Protocol (JDWP), as a learning project. The target JVM runs the stock JDWP agent (`-agentlib:jdwp=transport=dt_socket,...`). Mímir is purely the client side.
 
 Hard constraints:
-- **Java 25.** Use virtual threads, sealed interfaces and records, pattern-matching switch, structured concurrency and scoped values (not `ThreadLocal`).
+- **Java 25.** Use virtual threads, sealed interfaces and records, pattern-matching switch, scoped values (not `ThreadLocal`). No preview APIs: `StructuredTaskScope` is preview in Java 25, so fan-out reads go through a hand-written `FanOut` on virtual-thread executors.
+- **Target JVMs: JDK 21 and later** (virtual-thread support). Degrade gracefully by checking capabilities.
+- **Packages**: groupId `dev.ghiloufi.mimir`, package root `dev.ghiloufi.mimir.*`, plain classpath (no `module-info.java`), Maven wrapper (`mvnw`) committed.
 - **No JDI** (`com.sun.jdi`) in production code. It is allowed only in test scope, as an oracle for differential tests.
 - **Zero third-party runtime dependencies.** Networking, logging (`System.Logger`), CLI parsing, line editing (FFM `tcgetattr`/`tcsetattr`), expression parsing and config (`.properties`) are all hand-written on the JDK. `maven-enforcer-plugin` with `bannedDependencies` is meant to fail the build on any non-test dependency. Test scope allows JUnit 5 and JDI only. No Lombok.
 
@@ -39,13 +41,15 @@ Non-obvious JDWP facts that shape the code:
 
 ## Conventions
 
-- **Formatting**: Google Java Format, enforced. Naming is `camelCase`. Only `@Test` methods use `snake_case`, enforced by a Checkstyle `MethodName` rule scoped to `@Test`.
-- **Style**: self-documenting code over Javadoc and comments. Comment only non-obvious logic (ID-size-dependent decoding, line-table edge cases, invoke threading). Use `final` on variables, fields and parameters wherever possible. Prefer immutable data. Every protocol message is an immutable record.
+- **Formatting**: Google Java Format, enforced. Naming is `camelCase`. Only `@Test` methods use `snake_case`; this is a convention, not enforced by Checkstyle.
+- **Style**: self-documenting code over Javadoc and comments. Comment only non-obvious logic (ID-size-dependent decoding, line-table edge cases, invoke threading). Use `final` on variables, fields and parameters wherever possible (convention, not tool-enforced). Prefer immutable data. Every protocol message is an immutable record.
 - **Errors**: dedicated unchecked exceptions in `mimir-core` (`MimirConnectionException`, `MimirProtocolException`, `MimirCommandException` carrying the JDWP error code, `MimirStaleHandleException`, `MimirEvaluationException`). No checked exceptions. The CLI prints one-line messages, not stack traces.
 - **Logging**: `System.Logger` with a hand-written formatter. A `--trace-wire` flag logs every packet.
 - **Tests**: cover error paths as well as happy paths (handshake mismatch, stale frame after resume, collected object, no debug info, breakpoint on a line with no code, invoke timeout). The layers are tested with recorded packet fixtures, a scripted fake VM for the session layer, integration tests against real target JVMs compiled with `-g`, and differential tests against JDI.
 - **Git**:
   - Conventional Commits, max 3 lines.
   - Commit messages must not mention AI assistants. A `commit-msg` hook is planned to reject them, which overrides any default attribution trailer.
-  - Pre-commit hook runs `mvn verify`.
+  - Pre-commit hook runs unit tests only (surefire). Integration tests (failsafe) run under the full `mvn verify`.
+- **Launch mode**: Mímir listens (`server=n`) and the target connects, so no agent output is parsed. Breakpoints on lines without code snap to the next line with code and report it.
+- **Session reader**: an undecodable event packet is logged and skipped using its length header. Only framing errors fail the session. A reply that fails to decode fails only its own future.
 - **Repo hygiene**: commit only essential source and config. The only markdown files allowed are `CLAUDE.md` and `README.md` (plus the existing `mimir-PROJECT.md`). Put any generated reports in the gitignored `claudedocs/`.

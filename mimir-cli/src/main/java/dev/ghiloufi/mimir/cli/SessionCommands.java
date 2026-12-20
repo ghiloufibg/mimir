@@ -28,7 +28,7 @@ final class SessionCommands {
     }
     try (Debugger debugger =
         new Debugger(Connection.attach(Target.parse(arguments.get(0)), config))) {
-      new Repl(debugger, in, out).run();
+      new Repl(debugger, in, out, sourceFinder(config)).run();
     }
   }
 
@@ -45,8 +45,12 @@ final class SessionCommands {
     final int maxFrame = config.getInt("max.frame.bytes", SocketTransport.DEFAULT_MAX_FRAME_BYTES);
     try (Launcher.Launched launched = Launcher.launch(spec, out, err, requestTimeout, maxFrame);
         Debugger debugger = new Debugger(launched.session())) {
-      new Repl(debugger, in, out).run();
+      new Repl(debugger, in, out, sourceFinder(config)).run();
     }
+  }
+
+  private static SourceFinder sourceFinder(final MimirConfig config) {
+    return SourceFinder.fromPath(config.get("sourcepath", SourceFinder.DEFAULT_PATH));
   }
 
   static LaunchSpec parseLaunch(final List<String> arguments, final MimirConfig config) {

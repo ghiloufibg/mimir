@@ -20,6 +20,7 @@ public final class ArgParser {
     boolean traceWire = false;
     boolean debug = false;
     Optional<Path> config = Optional.empty();
+    Optional<String> sourcePath = Optional.empty();
     String command = null;
     final List<String> arguments = new ArrayList<>();
 
@@ -28,6 +29,12 @@ public final class ArgParser {
       switch (arg) {
         case "--trace-wire" -> traceWire = true;
         case "--debug" -> debug = true;
+        case "--sourcepath" -> {
+          if (i + 1 >= args.length) {
+            throw new MimirUsageException("--sourcepath needs a path");
+          }
+          sourcePath = Optional.of(args[++i]);
+        }
         case "-h", "--help" -> command = HELP_COMMAND;
         case "--config" -> {
           if (i + 1 >= args.length) {
@@ -51,6 +58,6 @@ public final class ArgParser {
     if (command == null) {
       throw new MimirUsageException("missing command");
     }
-    return new CliOptions(traceWire, debug, config, command, arguments);
+    return new CliOptions(traceWire, debug, config, sourcePath, command, arguments);
   }
 }

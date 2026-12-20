@@ -21,7 +21,7 @@ public final class Main {
 
   private static final String USAGE =
       """
-      usage: mimir [--trace-wire] [--debug] [--config <file>] <command> [arguments]
+      usage: mimir [--trace-wire] [--debug] [--config <file>] [--sourcepath <dirs>] <command> [arguments]
 
       commands:
         info <host:port | port>   print VM version, loaded classes and threads
@@ -31,6 +31,9 @@ public final class Main {
         launch [--cp <path>] [jvm options] <main class> [args]
                                   start a JVM under the debugger
         help                      show this text
+
+      inside attach and launch: break, catch, delete, continue, step, next, finish,
+      where, frame, locals, list, threads, help, quit
       """;
 
   private Main() {}
@@ -57,13 +60,15 @@ public final class Main {
               Path.of("").toAbsolutePath(),
               Path.of(System.getProperty("user.home")),
               Map.of());
+      final MimirConfig effective =
+          options.sourcePath().map(path -> config.with("sourcepath", path)).orElse(config);
       switch (options.command()) {
         case ArgParser.HELP_COMMAND -> out.print(USAGE);
         case "info" -> InfoCommand.run(options.arguments(), config, out);
-        case "threads" -> ListCommands.threads(options.arguments(), config, out);
+        case "threads" -> ListCommands.threads(options.arguments(), effective, out);
         case "classes" -> ListCommands.classes(options.arguments(), config, out);
-        case "attach" -> SessionCommands.attach(options.arguments(), config, in, out);
-        case "launch" -> SessionCommands.launch(options.arguments(), config, in, out, err);
+        case "attach" -> SessionCommands.attach(options.arguments(), effective, in, out);
+        case "launch" -> SessionCommands.launch(options.arguments(), effective, in, out, err);
         default -> throw new MimirUsageException("unknown command '" + options.command() + "'");
       }
       return EXIT_OK;

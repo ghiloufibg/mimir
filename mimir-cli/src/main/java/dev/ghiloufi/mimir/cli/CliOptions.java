@@ -8,6 +8,7 @@ public record CliOptions(
     boolean traceWire,
     boolean debug,
     Optional<Path> configFile,
+    Optional<String> sourcePath,
     String command,
     List<String> arguments) {
 

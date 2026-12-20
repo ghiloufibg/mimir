@@ -33,11 +33,17 @@ public final class Repl {
   private Optional<ThreadId> currentThread = Optional.empty();
   private boolean running = true;
   private boolean quit;
+  private final InspectionCommands inspection;
 
-  public Repl(final Debugger debugger, final BufferedReader in, final PrintStream out) {
+  public Repl(
+      final Debugger debugger,
+      final BufferedReader in,
+      final PrintStream out,
+      final SourceFinder sources) {
     this.debugger = debugger;
     this.in = in;
     this.out = out;
+    this.inspection = new InspectionCommands(debugger, out, sources, () -> currentThread);
     registerCommands();
   }
 
@@ -117,7 +123,21 @@ public final class Repl {
         "finish",
         "run until the current method returns",
         args -> stepAndWait(StepDepth.OUT));
-    add("threads", List.of("t"), "threads", "list threads", args -> listThreads());
+    add(
+        "threads",
+        List.of("t"),
+        "threads [--virtual] [--limit <n>]",
+        "list threads",
+        inspection::threads);
+    add(
+        "where",
+        List.of("w", "bt"),
+        "where [count]",
+        "show the stack of the stopped thread",
+        inspection::where);
+    add("frame", List.of(), "frame <number>", "select a stack frame", inspection::frame);
+    add("locals", List.of(), "locals", "show variables of the selected frame", inspection::locals);
+    add("list", List.of("l"), "list", "show source around the current line", inspection::list);
     add("help", List.of("h", "?"), "help", "show this list", args -> printHelp());
     add("quit", List.of("q", "exit"), "quit", "end the session", args -> quit = true);
   }
@@ -175,13 +195,6 @@ public final class Repl {
     infos.forEach(
         info ->
             out.println(info.id() + "  " + describeSpec(info.spec()) + "  " + describeState(info)));
-  }
-
-  private void listThreads() {
-    debugger
-        .vm()
-        .threads()
-        .forEach(thread -> out.printf("#%d  %s%n", thread.id().value(), thread.name()));
   }
 
   private void resumeAndWait() {
@@ -244,6 +257,7 @@ public final class Repl {
       }
       case DebuggerEvent.Stopped stopped -> {
         currentThread = Optional.of(stopped.thread());
+        inspection.onStop();
         out.println(describeStop(stopped));
         return true;
       }

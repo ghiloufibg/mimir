@@ -18,6 +18,7 @@
     <module>mimir-model</module>
     <module>mimir-debug</module>
     <module>mimir-eval</module>
+    <module>mimir-dap</module>
     <module>mimir-cli</module>
     <module>mimir-fixtures</module>
   </modules>
@@ -63,6 +64,11 @@
       <dependency>
         <groupId>dev.ghiloufi.mimir</groupId>
         <artifactId>mimir-eval</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>dev.ghiloufi.mimir</groupId>
+        <artifactId>mimir-dap</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

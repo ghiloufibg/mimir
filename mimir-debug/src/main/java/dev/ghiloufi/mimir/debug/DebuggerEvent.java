@@ -1,0 +1,37 @@
+package dev.ghiloufi.mimir.debug;
+
+import dev.ghiloufi.mimir.core.id.ThreadId;
+import dev.ghiloufi.mimir.debug.Breakpoints.Info;
+import dev.ghiloufi.mimir.protocol.Location;
+import dev.ghiloufi.mimir.protocol.value.TaggedValue.ObjectValue;
+import java.util.Optional;
+
+/** What the user-facing layer needs to hear about, after internal events are filtered out. */
+public sealed interface DebuggerEvent
+    permits DebuggerEvent.VmStarted,
+        DebuggerEvent.Stopped,
+        DebuggerEvent.BreakpointResolved,
+        DebuggerEvent.Exited {
+
+  enum StopReason {
+    BREAKPOINT,
+    STEP,
+    EXCEPTION
+  }
+
+  /** The target is suspended at startup, waiting for the first resume. */
+  record VmStarted() implements DebuggerEvent {}
+
+  record Stopped(
+      StopReason reason,
+      ThreadId thread,
+      Location location,
+      Optional<Integer> breakpointId,
+      Optional<ObjectValue> exception)
+      implements DebuggerEvent {}
+
+  /** A deferred breakpoint found its class and now has real locations. */
+  record BreakpointResolved(Info breakpoint) implements DebuggerEvent {}
+
+  record Exited(String reason) implements DebuggerEvent {}
+}

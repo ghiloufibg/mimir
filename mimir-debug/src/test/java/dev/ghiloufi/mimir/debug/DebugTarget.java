@@ -12,14 +12,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** A launched fixture JVM under a Debugger, suspended at startup. */
-final class DebugTarget implements AutoCloseable {
+public final class DebugTarget implements AutoCloseable {
 
-  static final Duration WAIT = Duration.ofSeconds(30);
+  public static final Duration WAIT = Duration.ofSeconds(30);
 
   private final Launcher.Launched launched;
   private final ByteArrayOutputStream stdout = new ByteArrayOutputStream();
   private final List<DebuggerEvent> seen = new ArrayList<>();
-  final Debugger debugger;
+  public final Debugger debugger;
 
   private DebugTarget(final String classpath, final String mainClass) {
     final PrintStream out = new PrintStream(stdout, true, StandardCharsets.UTF_8);
@@ -39,16 +39,16 @@ final class DebugTarget implements AutoCloseable {
     this.debugger = new Debugger(launched.session());
   }
 
-  static DebugTarget start(final String simpleClassName) {
+  public static DebugTarget start(final String simpleClassName) {
     return new DebugTarget(
         System.getProperty("fixtures.dir"), FixtureSource.className(simpleClassName));
   }
 
-  static DebugTarget startOn(final String classpath, final String mainClass) {
+  public static DebugTarget startOn(final String classpath, final String mainClass) {
     return new DebugTarget(classpath, mainClass);
   }
 
-  DebuggerEvent next() {
+  public DebuggerEvent next() {
     final DebuggerEvent event =
         debugger
             .nextEvent(WAIT)
@@ -58,7 +58,7 @@ final class DebugTarget implements AutoCloseable {
   }
 
   /** Skips informational events until the target stops or exits. */
-  DebuggerEvent nextStopOrExit() {
+  public DebuggerEvent nextStopOrExit() {
     while (true) {
       final DebuggerEvent event = next();
       if (event instanceof Stopped || event instanceof DebuggerEvent.Exited) {
@@ -67,7 +67,7 @@ final class DebugTarget implements AutoCloseable {
     }
   }
 
-  Stopped nextStop() {
+  public Stopped nextStop() {
     final DebuggerEvent event = nextStopOrExit();
     if (event instanceof Stopped stopped) {
       return stopped;
@@ -76,18 +76,18 @@ final class DebugTarget implements AutoCloseable {
   }
 
   /** Every event received so far, for assertions about what was (not) reported. */
-  List<DebuggerEvent> seen() {
+  public List<DebuggerEvent> seen() {
     return List.copyOf(seen);
   }
 
-  void awaitVmStarted() {
+  public void awaitVmStarted() {
     final DebuggerEvent event = next();
     if (!(event instanceof DebuggerEvent.VmStarted)) {
       throw new AssertionError("expected VmStarted but got " + event);
     }
   }
 
-  String output() {
+  public String output() {
     return stdout.toString(StandardCharsets.UTF_8);
   }
 

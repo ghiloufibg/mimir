@@ -6,11 +6,11 @@ import java.nio.file.Path;
 import java.util.List;
 
 /** Finds the line of a "// BP:name" marker, so tests never hard-code line numbers. */
-final class FixtureSource {
+public final class FixtureSource {
 
   private FixtureSource() {}
 
-  static int line(final String simpleClassName, final String marker) {
+  public static int line(final String simpleClassName, final String marker) {
     final Path file =
         Path.of(System.getProperty("fixtures.src.dir"))
             .resolve("dev/ghiloufi/mimir/fixtures")
@@ -28,7 +28,7 @@ final class FixtureSource {
     throw new IllegalArgumentException("no marker " + marker + " in " + simpleClassName);
   }
 
-  static String className(final String simpleClassName) {
+  public static String className(final String simpleClassName) {
     return "dev.ghiloufi.mimir.fixtures." + simpleClassName;
   }
 }

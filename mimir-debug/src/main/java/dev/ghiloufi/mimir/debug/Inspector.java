@@ -40,7 +40,7 @@ public final class Inspector {
   private static final int STATIC_METHOD = 0x0008;
 
   /** A named value together with the static type it was declared with. */
-  public record Variable(String name, String typeSignature, TaggedValue value) {
+  public record Variable(String name, String typeSignature, TaggedValue value, int slot) {
     public String typeName() {
       return TypeNames.fromSignature(typeSignature);
     }
@@ -70,7 +70,9 @@ public final class Inspector {
         send(new FrameValues(frame.thread().id(), frame.frameId(), requests));
     final List<Variable> variables = new ArrayList<>(slots.size());
     for (int i = 0; i < slots.size(); i++) {
-      variables.add(new Variable(slots.get(i).name(), slots.get(i).signature(), values.get(i)));
+      variables.add(
+          new Variable(
+              slots.get(i).name(), slots.get(i).signature(), values.get(i), slots.get(i).slot()));
     }
     return List.copyOf(variables);
   }
@@ -97,7 +99,7 @@ public final class Inspector {
         sendOnObject(object, new ObjectValues(object, all.stream().map(FieldInfo::id).toList()));
     final List<Variable> variables = new ArrayList<>(all.size());
     for (int i = 0; i < all.size(); i++) {
-      variables.add(new Variable(all.get(i).name(), all.get(i).signature(), values.get(i)));
+      variables.add(new Variable(all.get(i).name(), all.get(i).signature(), values.get(i), -1));
     }
     return List.copyOf(variables);
   }
@@ -112,7 +114,8 @@ public final class Inspector {
         send(new StaticValues(type, statics.stream().map(FieldInfo::id).toList()));
     final List<Variable> variables = new ArrayList<>(statics.size());
     for (int i = 0; i < statics.size(); i++) {
-      variables.add(new Variable(statics.get(i).name(), statics.get(i).signature(), values.get(i)));
+      variables.add(
+          new Variable(statics.get(i).name(), statics.get(i).signature(), values.get(i), -1));
     }
     return List.copyOf(variables);
   }
@@ -173,7 +176,7 @@ public final class Inspector {
     return arguments;
   }
 
-  static List<String> parameterSignatures(final String methodSignature) {
+  public static List<String> parameterSignatures(final String methodSignature) {
     final List<String> parameters = new ArrayList<>();
     int i = methodSignature.indexOf('(') + 1;
     while (i < methodSignature.length() && methodSignature.charAt(i) != ')') {

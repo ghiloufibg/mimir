@@ -10,6 +10,10 @@ import dev.ghiloufi.mimir.protocol.command.ClassCommands.MethodInfo;
 import dev.ghiloufi.mimir.protocol.command.ClassCommands.Methods;
 import dev.ghiloufi.mimir.protocol.command.ClassCommands.Signature;
 import dev.ghiloufi.mimir.protocol.command.ClassCommands.SourceFile;
+import dev.ghiloufi.mimir.protocol.command.InspectCommands.FieldInfo;
+import dev.ghiloufi.mimir.protocol.command.InspectCommands.Fields;
+import dev.ghiloufi.mimir.protocol.command.InspectCommands.Superclass;
+import dev.ghiloufi.mimir.protocol.command.InvokeCommands.Interfaces;
 import dev.ghiloufi.mimir.protocol.command.VmCommands.AllClassesWithGeneric;
 import dev.ghiloufi.mimir.protocol.command.VmCommands.ClassInfo;
 import dev.ghiloufi.mimir.session.Session;
@@ -40,6 +44,12 @@ public final class ClassCatalog {
       new ConcurrentHashMap<>();
   private final ConcurrentHashMap<MethodKey, Lines> lines = new ConcurrentHashMap<>();
   private final ConcurrentHashMap<ReferenceTypeId, String> signatures = new ConcurrentHashMap<>();
+  private final ConcurrentHashMap<ReferenceTypeId, List<FieldInfo>> fields =
+      new ConcurrentHashMap<>();
+  private final ConcurrentHashMap<ReferenceTypeId, ReferenceTypeId> superclasses =
+      new ConcurrentHashMap<>();
+  private final ConcurrentHashMap<ReferenceTypeId, List<ReferenceTypeId>> interfaces =
+      new ConcurrentHashMap<>();
   private final ConcurrentHashMap<ReferenceTypeId, Optional<String>> sourceFiles =
       new ConcurrentHashMap<>();
 
@@ -57,6 +67,19 @@ public final class ClassCatalog {
 
   public String signature(final ReferenceTypeId type) {
     return signatures.computeIfAbsent(type, key -> session.send(new Signature(key)));
+  }
+
+  public List<FieldInfo> fields(final ReferenceTypeId type) {
+    return fields.computeIfAbsent(type, key -> session.send(new Fields(key)));
+  }
+
+  /** A null ID for java.lang.Object and for interfaces. */
+  public ReferenceTypeId superclass(final ReferenceTypeId type) {
+    return superclasses.computeIfAbsent(type, key -> session.send(new Superclass(key)));
+  }
+
+  public List<ReferenceTypeId> interfaces(final ReferenceTypeId type) {
+    return interfaces.computeIfAbsent(type, key -> session.send(new Interfaces(key)));
   }
 
   public Optional<String> sourceFile(final ReferenceTypeId type) {

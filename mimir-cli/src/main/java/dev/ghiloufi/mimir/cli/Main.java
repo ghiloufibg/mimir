@@ -21,6 +21,8 @@ public final class Main {
 
       commands:
         info <host:port | port>   print VM version, loaded classes and threads
+        threads <target>          list threads with their state
+        classes <target> [filter] list loaded classes, optionally filtered by name
         help                      show this text
       """;
 
@@ -44,6 +46,8 @@ public final class Main {
       switch (options.command()) {
         case ArgParser.HELP_COMMAND -> out.print(USAGE);
         case "info" -> InfoCommand.run(options.arguments(), config, out);
+        case "threads" -> ListCommands.threads(options.arguments(), config, out);
+        case "classes" -> ListCommands.classes(options.arguments(), config, out);
         default -> throw new MimirUsageException("unknown command '" + options.command() + "'");
       }
       return EXIT_OK;

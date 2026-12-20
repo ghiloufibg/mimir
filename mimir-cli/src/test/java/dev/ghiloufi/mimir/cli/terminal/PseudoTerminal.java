@@ -11,12 +11,13 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * A real pseudo-terminal pair on Linux: whatever is written to the master side arrives as if typed
- * on the slave, whose settings are the ones the code under test changes. Linux constants only.
+ * on the slave, whose settings are the ones the code under test changes. Linux and macOS.
  */
 final class PseudoTerminal implements AutoCloseable {
 
   private static final int O_RDWR = 2;
-  private static final int O_NOCTTY = 0x100;
+  private static final int LINUX_O_NOCTTY = 0x100;
+  private static final int MACOS_O_NOCTTY = 0x20000;
 
   private static final Linker LINKER = Linker.nativeLinker();
   private static final SymbolLookup LIBC = LINKER.defaultLookup();
@@ -31,9 +32,31 @@ final class PseudoTerminal implements AutoCloseable {
     this.slavePath = slavePath;
   }
 
+  /** O_NOCTTY has a different value on each operating system, unlike O_RDWR. */
+  static int noControllingTerminalFlag(final String osName) {
+    if (osName.startsWith("Linux")) {
+      return LINUX_O_NOCTTY;
+    }
+    if (osName.startsWith("Mac")) {
+      return MACOS_O_NOCTTY;
+    }
+    throw new UnsupportedOperationException("no pseudo-terminal support for " + osName);
+  }
+
+  /** True where the pseudo-terminal helper can run. */
+  static boolean isSupported(final String osName) {
+    return osName.startsWith("Linux") || osName.startsWith("Mac");
+  }
+
+  private static int noControllingTerminal() {
+    return noControllingTerminalFlag(System.getProperty("os.name"));
+  }
+
   static PseudoTerminal open() throws Throwable {
     final int master =
-        (int) call("posix_openpt", intFn(ValueLayout.JAVA_INT)).invokeExact(O_RDWR | O_NOCTTY);
+        (int)
+            call("posix_openpt", intFn(ValueLayout.JAVA_INT))
+                .invokeExact(O_RDWR | noControllingTerminal());
     check(master, "posix_openpt");
     check((int) call("grantpt", intFn(ValueLayout.JAVA_INT)).invokeExact(master), "grantpt");
     check((int) call("unlockpt", intFn(ValueLayout.JAVA_INT)).invokeExact(master), "unlockpt");
@@ -53,7 +76,8 @@ final class PseudoTerminal implements AutoCloseable {
                   ValueLayout.JAVA_INT,
                   ValueLayout.JAVA_INT),
               Linker.Option.firstVariadicArg(2));
-      final int slave = (int) open.invokeExact(arena.allocateFrom(path), O_RDWR | O_NOCTTY, 0);
+      final int slave =
+          (int) open.invokeExact(arena.allocateFrom(path), O_RDWR | noControllingTerminal(), 0);
       check(slave, "open " + path);
       return new PseudoTerminal(master, slave, path);
     }

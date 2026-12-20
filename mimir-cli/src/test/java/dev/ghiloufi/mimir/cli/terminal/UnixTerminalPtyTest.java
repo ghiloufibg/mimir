@@ -20,8 +20,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Drives the real termios calls on a real pseudo-terminal. It needs Linux and is skipped anywhere
- * else, so on Windows the unit tests of the editor are what runs.
+ * Drives the real termios calls on a real pseudo-terminal. It needs Linux or macOS and is skipped
+ * anywhere else, so on Windows the unit tests of the editor are what runs.
  */
 class UnixTerminalPtyTest {
 
@@ -34,7 +34,7 @@ class UnixTerminalPtyTest {
 
   @BeforeEach
   void openPseudoTerminal() throws Throwable {
-    assumeTrue(System.getProperty("os.name").startsWith("Linux"), "needs Linux");
+    assumeTrue(PseudoTerminal.isSupported(System.getProperty("os.name")), "needs Linux or macOS");
     pty = PseudoTerminal.open();
     terminal = UnixTerminal.open(pty.slaveFd()).orElseThrow();
     slaveInput = new FileInputStream(Path.of(pty.slavePath()).toFile());

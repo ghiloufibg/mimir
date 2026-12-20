@@ -91,9 +91,11 @@ A `.properties` file, read from `--config`, then `./mimir.properties`, then `~/.
 - A line in a nested class resolves exactly only once that class is loaded. Before that it can move to a later line of the outer class.
 - Events that arrive while you are at the prompt are shown before the next prompt, not in the middle of typing.
 - Conditions and logpoint expressions are evaluated like `print`, so a method call in one runs in the target on every hit.
-- The line editor needs a real terminal on Linux. It is tested on Linux through a pseudo-terminal. macOS uses the
-  same code with different termios constants that are written down but not tested, and Windows keeps plain line input
-  with no history or completion. Lines longer than the terminal width redraw poorly.
+- The line editor needs a real terminal on Linux or macOS. On Linux it is tested through a real pseudo-terminal. On
+  macOS it uses the same code with different termios constants (`TermiosLayout.macos()`), and the same pseudo-terminal
+  test is written to run there, but it has not been run on a Mac yet. To check: `./mvnw test -pl mimir-cli -am
+  -Dtest=UnixTerminalPtyTest -Dsurefire.failIfNoSpecifiedTests=false`, which should report 11 passed and none skipped.
+  Windows keeps plain line input with no history or completion. Lines longer than the terminal width redraw poorly.
 - After a hot swap, line breakpoints inside the swapped class are set again against the new code, because the VM drops them.
 - A method call from `print` that runs into a breakpoint cannot finish until you `continue`. It is reported as timed out, and the stop is reported as usual.
 - A field watchpoint stops before a write: the stop shows the value about to be stored, and the field still holds the old one.
@@ -142,4 +144,4 @@ code. It is off by default, so an ordinary build never needs Docker:
 It uses the `eclipse-temurin:25-jre` image (override with `-Dmimir.container.image`), which must already be pulled. Each
 run is capped at 512 MB and 2 CPUs, removes its container, and mounts the build output read-only. It drives the `docker`
 command line directly, because the project allows no third-party test libraries. A container shares the host's Linux
-kernel, so this checks Linux, not macOS. The macOS terminal constants still need a run on a real Mac.
+kernel, so this checks Linux, not macOS. The macOS terminal constants need `UnixTerminalPtyTest` run on a real Mac.

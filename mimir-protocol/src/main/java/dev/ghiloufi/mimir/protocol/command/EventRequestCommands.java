@@ -1,5 +1,6 @@
 package dev.ghiloufi.mimir.protocol.command;
 
+import dev.ghiloufi.mimir.core.id.FieldId;
 import dev.ghiloufi.mimir.core.id.ReferenceTypeId;
 import dev.ghiloufi.mimir.core.id.ThreadId;
 import dev.ghiloufi.mimir.protocol.JdwpReader;
@@ -24,6 +25,7 @@ public final class EventRequestCommands {
           Modifier.ClassExclude,
           Modifier.LocationOnly,
           Modifier.ExceptionOnly,
+          Modifier.FieldOnly,
           Modifier.Step {
 
     void write(JdwpWriter out);
@@ -73,6 +75,13 @@ public final class EventRequestCommands {
             .writeReferenceTypeId(exceptionType)
             .writeBoolean(caught)
             .writeBoolean(uncaught);
+      }
+    }
+
+    record FieldOnly(ReferenceTypeId type, FieldId field) implements Modifier {
+      @Override
+      public void write(final JdwpWriter out) {
+        out.writeByte(9).writeReferenceTypeId(type).writeFieldId(field);
       }
     }
 

@@ -41,7 +41,8 @@ Exit codes: 0 success, 1 user error, 2 connection failure. Errors are one line o
 
 | Command | What it does |
 |---|---|
-| `break <class>:<line>` | Line breakpoint. Works before the class is loaded. A line without code moves to the next line with code and says so. |
+| `break <class>:<line> [if <condition>]` | Line breakpoint, optionally only when the condition is true. Works before the class is loaded. A line without code moves to the next line with code and says so. A condition that cannot be evaluated stops the program and says why. |
+| `log <class>:<line> <expression>` | Logpoint: print the expression each time the line is reached, without stopping. |
 | `catch <class\|any> [caught\|uncaught\|all]` | Stop on exceptions. |
 | `delete <id>`, `breakpoints` | Remove or list breakpoints. |
 | `run` / `continue` | Resume the program. |
@@ -82,7 +83,8 @@ A `.properties` file, read from `--config`, then `./mimir.properties`, then `~/.
 - A line in a nested class resolves exactly only once that class is loaded. Before that it can move to a later line of the outer class.
 - Events that arrive while you are at the prompt are shown before the next prompt, not in the middle of typing.
 - Line editing is plain line input. History and tab completion are not implemented.
-- Not implemented: field watchpoints, hot swap, conditional breakpoints, a Debug Adapter Protocol server.
+- Conditions and logpoint expressions are evaluated like `print`, so a method call in one runs in the target on every hit.
+- Not implemented: field watchpoints, hot swap, a Debug Adapter Protocol server, a raw-mode line editor.
 
 ## Layout
 

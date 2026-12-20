@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-`mimir-PROJECT.md` is the source of truth for scope, phases and conventions. Read it before starting work and keep it in sync if a decision changes. Milestones M0 to M8 are implemented: transport, protocol, session, mirrors, breakpoints and stepping, inspection, expression evaluation, an interactive REPL and a runnable jar (`mimir-cli/target/mimir.jar`). `README.md` documents usage, configuration and known limits. Phase 6 stretch goals (watchpoints, hot swap, conditional breakpoints, DAP server, raw-mode line editor) are not done.
+`mimir-PROJECT.md` is the source of truth for scope, phases and conventions. Read it before starting work and keep it in sync if a decision changes. Milestones M0 to M8 are implemented: transport, protocol, session, mirrors, breakpoints and stepping, inspection, expression evaluation, an interactive REPL and a runnable jar (`mimir-cli/target/mimir.jar`). `README.md` documents usage, configuration and known limits. Conditional breakpoints and logpoints (M9) are done. Field watchpoints, hot swap, a DAP server and a raw-mode line editor are not.
 
 Test layout: unit tests run in surefire. `*IT` classes run in failsafe against real JVMs started from `mimir-fixtures`, which carry `// BP:name` marker comments so tests look up line numbers instead of hard-coding them. `ArchitectureTest` (in `mimir-cli`) enforces the layering rules and the no-JDI rule.
 

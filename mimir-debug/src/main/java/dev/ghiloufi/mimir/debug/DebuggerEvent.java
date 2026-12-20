@@ -17,7 +17,9 @@ public sealed interface DebuggerEvent
   enum StopReason {
     BREAKPOINT,
     STEP,
-    EXCEPTION
+    EXCEPTION,
+    WATCH_ACCESS,
+    WATCH_MODIFICATION
   }
 
   /** The target is suspended at startup, waiting for the first resume. */

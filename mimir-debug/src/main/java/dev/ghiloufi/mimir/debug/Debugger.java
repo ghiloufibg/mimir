@@ -170,6 +170,29 @@ public final class Debugger implements AutoCloseable {
     resumeThread(thread);
   }
 
+  private DebuggerEvent.Stopped watchStop(
+      final StopReason reason,
+      final int requestId,
+      final ThreadId thread,
+      final dev.ghiloufi.mimir.protocol.Location location,
+      final Optional<String> note) {
+    final String field =
+        breakpoints
+            .byBreakpointRequest(requestId)
+            .map(Breakpoints.Info::spec)
+            .filter(Breakpoints.Spec.Watch.class::isInstance)
+            .map(Breakpoints.Spec.Watch.class::cast)
+            .map(spec -> spec.className() + "." + spec.fieldName())
+            .orElse("a watched field");
+    return new DebuggerEvent.Stopped(
+        reason,
+        thread,
+        location,
+        breakpoints.byBreakpointRequest(requestId).map(Breakpoints.Info::id),
+        Optional.empty(),
+        Optional.of(field + (note.isPresent() ? " " + note.get() : "")));
+  }
+
   private void resumeThread(final ThreadId thread) {
     try {
       runControl.resumeThread(thread);
@@ -207,6 +230,31 @@ public final class Debugger implements AutoCloseable {
                     Optional.empty(),
                     Optional.empty(),
                     Optional.empty()));
+            stopped = true;
+          }
+          case Event.FieldAccess access -> {
+            steps.cancel(access.thread());
+            published.add(
+                watchStop(
+                    StopReason.WATCH_ACCESS,
+                    access.requestId(),
+                    access.thread(),
+                    access.location(),
+                    Optional.empty()));
+            stopped = true;
+          }
+          case Event.FieldModification write -> {
+            steps.cancel(write.thread());
+            published.add(
+                watchStop(
+                    StopReason.WATCH_MODIFICATION,
+                    write.requestId(),
+                    write.thread(),
+                    write.location(),
+                    Optional.of(
+                        "about to become "
+                            + new ValueRenderer(inspector, ValueRenderer.Options.defaults())
+                                .render(write.newValue()))));
             stopped = true;
           }
           case Event.ExceptionThrown thrown -> {

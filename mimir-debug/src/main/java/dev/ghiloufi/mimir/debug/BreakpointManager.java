@@ -1,6 +1,7 @@
 package dev.ghiloufi.mimir.debug;
 
 import dev.ghiloufi.mimir.core.MimirUsageException;
+import dev.ghiloufi.mimir.core.id.FieldId;
 import dev.ghiloufi.mimir.core.id.ReferenceTypeId;
 import dev.ghiloufi.mimir.debug.Breakpoints.Info;
 import dev.ghiloufi.mimir.debug.Breakpoints.Spec;
@@ -9,6 +10,7 @@ import dev.ghiloufi.mimir.protocol.Location;
 import dev.ghiloufi.mimir.protocol.command.EventRequestCommands.Clear;
 import dev.ghiloufi.mimir.protocol.command.EventRequestCommands.Modifier;
 import dev.ghiloufi.mimir.protocol.command.EventRequestCommands.Set;
+import dev.ghiloufi.mimir.protocol.command.VmCommands;
 import dev.ghiloufi.mimir.protocol.command.VmCommands.ClassInfo;
 import dev.ghiloufi.mimir.protocol.event.EventKind;
 import dev.ghiloufi.mimir.protocol.event.SuspendPolicy;
@@ -30,6 +32,7 @@ public final class BreakpointManager {
     final Spec spec;
     State state = new State.Pending();
     final List<Integer> breakpointRequests = new ArrayList<>();
+    final Map<Integer, EventKind> watchRequests = new LinkedHashMap<>();
     int prepareRequest = -1;
 
     Entry(final int id, final Spec spec) {
@@ -100,6 +103,68 @@ public final class BreakpointManager {
     return entry.info();
   }
 
+  /** The field is looked up in the class and its superclasses. The class must already be loaded. */
+  public synchronized Info setWatch(
+      final String className, final String fieldName, final boolean access, final boolean modify) {
+    if (!access && !modify) {
+      throw new MimirUsageException("a watchpoint needs access, modify or both");
+    }
+    requireCapability(access, VmCommands.Capability.CAN_WATCH_FIELD_ACCESS, "field access");
+    requireCapability(
+        modify, VmCommands.Capability.CAN_WATCH_FIELD_MODIFICATION, "field modification");
+    final ReferenceTypeId type = findLoadedClass(className);
+    final ReferenceTypeId declaring = declaringClassOf(type, fieldName, className);
+    final FieldId field =
+        catalog.fields(declaring).stream()
+            .filter(candidate -> candidate.name().equals(fieldName))
+            .findFirst()
+            .orElseThrow()
+            .id();
+    final Entry entry = new Entry(nextId++, new Spec.Watch(className, fieldName, access, modify));
+    final List<Modifier> modifiers = List.of(new Modifier.FieldOnly(declaring, field));
+    if (access) {
+      entry.watchRequests.put(
+          session.send(new Set(EventKind.FIELD_ACCESS, SuspendPolicy.EVENT_THREAD, modifiers)),
+          EventKind.FIELD_ACCESS);
+    }
+    if (modify) {
+      entry.watchRequests.put(
+          session.send(
+              new Set(EventKind.FIELD_MODIFICATION, SuspendPolicy.EVENT_THREAD, modifiers)),
+          EventKind.FIELD_MODIFICATION);
+    }
+    entry.state = new State.Active();
+    entries.put(entry.id, entry);
+    return entry.info();
+  }
+
+  /** Which kind of watch event a request produces, so the event loop can tell reads from writes. */
+  public synchronized Optional<EventKind> watchKind(final int requestId) {
+    return entries.values().stream()
+        .map(entry -> entry.watchRequests.get(requestId))
+        .filter(java.util.Objects::nonNull)
+        .findFirst();
+  }
+
+  private void requireCapability(
+      final boolean needed, final VmCommands.Capability capability, final String what) {
+    if (needed && !session.info().capabilities().has(capability)) {
+      throw new MimirUsageException("this VM cannot watch " + what);
+    }
+  }
+
+  private ReferenceTypeId declaringClassOf(
+      final ReferenceTypeId type, final String fieldName, final String className) {
+    ReferenceTypeId current = type;
+    while (!current.isNull()) {
+      if (catalog.fields(current).stream().anyMatch(field -> field.name().equals(fieldName))) {
+        return current;
+      }
+      current = catalog.superclass(current);
+    }
+    throw new MimirUsageException("no field '" + fieldName + "' in " + className);
+  }
+
   public synchronized boolean delete(final int id) {
     final Entry entry = entries.remove(id);
     if (entry == null) {
@@ -108,6 +173,8 @@ public final class BreakpointManager {
     final EventKind kind =
         entry.spec instanceof Spec.Exception ? EventKind.EXCEPTION : EventKind.BREAKPOINT;
     entry.breakpointRequests.forEach(request -> session.send(new Clear(kind, request)));
+    entry.watchRequests.forEach(
+        (request, watchKind) -> session.send(new Clear(watchKind, request)));
     clearPrepareRequest(entry);
     return true;
   }
@@ -136,7 +203,10 @@ public final class BreakpointManager {
 
   public synchronized Optional<Info> byBreakpointRequest(final int requestId) {
     return entries.values().stream()
-        .filter(entry -> entry.breakpointRequests.contains(requestId))
+        .filter(
+            entry ->
+                entry.breakpointRequests.contains(requestId)
+                    || entry.watchRequests.containsKey(requestId))
         .map(Entry::info)
         .findFirst();
   }

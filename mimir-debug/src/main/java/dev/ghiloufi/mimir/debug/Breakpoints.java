@@ -9,7 +9,11 @@ public final class Breakpoints {
 
   private Breakpoints() {}
 
-  public sealed interface Spec permits Spec.Line, Spec.Exception {
+  public sealed interface Spec permits Spec.Line, Spec.Exception, Spec.Watch {
+    /** Stops when the field is read and/or written, on any instance. */
+    record Watch(String className, String fieldName, boolean access, boolean modification)
+        implements Spec {}
+
     /**
      * With a condition the program only stops when it is true. With a log expression it never
      * stops: the expression is evaluated and printed each time the line is reached.

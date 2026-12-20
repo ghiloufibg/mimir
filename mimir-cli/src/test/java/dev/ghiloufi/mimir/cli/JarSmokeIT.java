@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.ghiloufi.mimir.dap.DapChannel;
+import dev.ghiloufi.mimir.dap.Json;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -96,5 +98,90 @@ class JarSmokeIT {
     assertEquals(1, result.err().lines().count(), result.err());
     assertTrue(result.err().startsWith("mimir: cannot connect to 127.0.0.1:1"), result.err());
     assertTrue(Files.exists(JAR));
+  }
+
+  private static Process startDapProcess(final String... extraArgs) throws IOException {
+    final Path java = Path.of(System.getProperty("java.home"), "bin", "java");
+    final List<String> command =
+        new java.util.ArrayList<>(List.of(java.toString(), "-jar", JAR.toString(), "dap"));
+    command.addAll(List.of(extraArgs));
+    return new ProcessBuilder(command).start();
+  }
+
+  private static Json.Obj initializeRequest() {
+    return Json.object()
+        .with("seq", 1L)
+        .with("type", "request")
+        .with("command", "initialize")
+        .with("arguments", Json.object());
+  }
+
+  @Test
+  void the_jar_speaks_dap_over_stdio_with_nothing_else_on_stdout() throws Exception {
+    final Process process = startDapProcess();
+    try {
+      final DapChannel channel =
+          new DapChannel(process.getInputStream(), process.getOutputStream());
+
+      channel.write(initializeRequest());
+      final Json.Obj response = channel.read().orElseThrow();
+
+      assertEquals("response", response.string("type"));
+      assertEquals("initialize", response.string("command"));
+      assertTrue(response.bool("success", false), response.toString());
+      assertTrue(response.object("body").bool("supportsLogPoints", false));
+
+      process.getOutputStream().close();
+      assertTrue(process.waitFor(30, TimeUnit.SECONDS), "adapter must exit when stdin closes");
+      assertEquals(0, process.exitValue());
+      assertEquals(
+          0,
+          process.getInputStream().readAllBytes().length,
+          "no stray output may follow the protocol messages");
+    } finally {
+      process.destroyForcibly();
+    }
+  }
+
+  @Test
+  void the_jar_serves_dap_on_a_loopback_port_and_announces_it_on_stderr() throws Exception {
+    final Process process = startDapProcess("--port", "0");
+    try {
+      final java.io.BufferedReader stderr =
+          new java.io.BufferedReader(
+              new java.io.InputStreamReader(process.getErrorStream(), StandardCharsets.UTF_8));
+      final String announcement = stderr.readLine();
+      assertTrue(
+          announcement != null
+              && announcement.startsWith("mimir: debug adapter listening on 127.0.0.1:"),
+          announcement);
+      final int port = Integer.parseInt(announcement.substring(announcement.lastIndexOf(':') + 1));
+
+      try (java.net.Socket socket = new java.net.Socket("127.0.0.1", port)) {
+        final DapChannel channel =
+            new DapChannel(socket.getInputStream(), socket.getOutputStream());
+        channel.write(initializeRequest());
+        assertTrue(channel.read().orElseThrow().bool("success", false));
+      }
+
+      assertTrue(process.waitFor(30, TimeUnit.SECONDS), "adapter must exit when the client leaves");
+      assertEquals(0, process.exitValue());
+    } finally {
+      process.destroyForcibly();
+    }
+  }
+
+  @Test
+  void dap_rejects_unknown_options_with_a_usage_error() throws Exception {
+    final Result result = run("", "dap", "--bogus");
+
+    assertEquals(Main.EXIT_USER_ERROR, result.exit());
+    assertTrue(result.err().contains("usage: mimir dap [--port <number>]"), result.err());
+  }
+
+  @Test
+  void dap_rejects_a_bad_port() throws Exception {
+    assertEquals(Main.EXIT_USER_ERROR, run("", "dap", "--port", "abc").exit());
+    assertEquals(Main.EXIT_USER_ERROR, run("", "dap", "--port", "70000").exit());
   }
 }

@@ -48,6 +48,7 @@ class ArchitectureTest {
             "mimir-model",
             "mimir-debug",
             "mimir-eval",
+            "mimir-dap",
             "mimir-cli",
             "mimir-fixtures")) {
       assertEquals(List.of(), violations(module, Pattern.compile("com\\.sun\\.jdi")), module);
@@ -70,7 +71,7 @@ class ArchitectureTest {
         violations(
             "mimir-transport",
             Pattern.compile(
-                "dev\\.ghiloufi\\.mimir\\.(protocol|session|model|debug|eval|cli)\\.")));
+                "dev\\.ghiloufi\\.mimir\\.(protocol|session|model|debug|eval|dap|cli)\\.")));
   }
 
   @Test
@@ -82,15 +83,16 @@ class ArchitectureTest {
         violations(
             "mimir-protocol",
             Pattern.compile(
-                "dev\\.ghiloufi\\.mimir\\.(transport|session|model|debug|eval|cli)\\.")));
+                "dev\\.ghiloufi\\.mimir\\.(transport|session|model|debug|eval|dap|cli)\\.")));
     assertEquals(
         List.of(),
         violations(
             "mimir-session",
-            Pattern.compile("dev\\.ghiloufi\\.mimir\\.(model|debug|eval|cli)\\.")));
+            Pattern.compile("dev\\.ghiloufi\\.mimir\\.(model|debug|eval|dap|cli)\\.")));
     assertEquals(
         List.of(),
-        violations("mimir-model", Pattern.compile("dev\\.ghiloufi\\.mimir\\.(debug|eval|cli)\\.")));
+        violations(
+            "mimir-model", Pattern.compile("dev\\.ghiloufi\\.mimir\\.(debug|eval|dap|cli)\\.")));
     assertEquals(
         List.of(),
         violations("mimir-debug", Pattern.compile("dev\\.ghiloufi\\.mimir\\.(eval|cli)\\.")));
@@ -99,11 +101,31 @@ class ArchitectureTest {
   @Test
   void no_thread_locals_and_no_preview_apis() throws IOException {
     for (final String module :
-        List.of("mimir-session", "mimir-model", "mimir-debug", "mimir-cli")) {
+        List.of("mimir-session", "mimir-model", "mimir-debug", "mimir-dap", "mimir-cli")) {
       assertEquals(
           List.of(),
           violations(module, Pattern.compile("ThreadLocal|StructuredTaskScope")),
           module);
+    }
+  }
+
+  @Test
+  void eval_and_dap_never_import_the_layers_above_them() throws IOException {
+    assertEquals(
+        List.of(),
+        violations("mimir-eval", Pattern.compile("dev\\.ghiloufi\\.mimir\\.(dap|cli)\\.")));
+    assertEquals(
+        List.of(), violations("mimir-dap", Pattern.compile("dev\\.ghiloufi\\.mimir\\.cli\\.")));
+  }
+
+  @Test
+  void the_dap_server_never_writes_to_standard_output_because_that_is_the_protocol_stream()
+      throws IOException {
+    for (final Path file : sources("mimir-dap")) {
+      final String text = Files.readString(file);
+      assertTrue(
+          !text.contains("System.out") && !text.contains("System.in"),
+          file.getFileName() + " must use the streams it is given: stdout carries the protocol");
     }
   }
 }

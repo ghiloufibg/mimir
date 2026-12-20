@@ -19,6 +19,10 @@
     </dependency>
     <dependency>
       <groupId>dev.ghiloufi.mimir</groupId>
+      <artifactId>mimir-dap</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>dev.ghiloufi.mimir</groupId>
       <artifactId>mimir-fixtures</artifactId>
       <version>${project.version}</version>
       <scope>test</scope>

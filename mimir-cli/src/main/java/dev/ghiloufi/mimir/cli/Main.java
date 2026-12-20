@@ -30,6 +30,7 @@ public final class Main {
         attach <target>           debug a running JVM interactively
         launch [--cp <path>] [jvm options] <main class> [args]
                                   start a JVM under the debugger
+        dap [--port <number>]     run a Debug Adapter Protocol server (stdio, or a loopback port)
         help                      show this text
 
       inside attach and launch: break, catch, delete, continue, step, next, finish,
@@ -69,6 +70,7 @@ public final class Main {
         case "classes" -> ListCommands.classes(options.arguments(), config, out);
         case "attach" -> SessionCommands.attach(options.arguments(), effective, in, out);
         case "launch" -> SessionCommands.launch(options.arguments(), effective, in, out, err);
+        case "dap" -> DapCommand.run(options.arguments(), input, out, err);
         default -> throw new MimirUsageException("unknown command '" + options.command() + "'");
       }
       return EXIT_OK;

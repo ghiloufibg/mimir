@@ -9,7 +9,6 @@ import dev.ghiloufi.mimir.session.LaunchSpec;
 import dev.ghiloufi.mimir.session.Launcher;
 import dev.ghiloufi.mimir.session.Session;
 import dev.ghiloufi.mimir.transport.SocketTransport;
-import java.io.BufferedReader;
 import java.io.PrintStream;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -23,21 +22,21 @@ final class SessionCommands {
   static void attach(
       final List<String> arguments,
       final MimirConfig config,
-      final BufferedReader in,
+      final LineReader reader,
       final PrintStream out) {
     if (arguments.size() != 1) {
       throw new MimirUsageException("usage: mimir attach <host:port | port>");
     }
     try (Debugger debugger =
         new Debugger(Connection.attach(Target.parse(arguments.get(0)), config))) {
-      new Repl(debugger, in, out, sourceFinder(config), evalOptions(config)).run();
+      new Repl(debugger, reader, out, sourceFinder(config), evalOptions(config)).run();
     }
   }
 
   static void launch(
       final List<String> arguments,
       final MimirConfig config,
-      final BufferedReader in,
+      final LineReader reader,
       final PrintStream out,
       final PrintStream err) {
     final LaunchSpec spec = parseLaunch(arguments, config);
@@ -47,7 +46,7 @@ final class SessionCommands {
     final int maxFrame = config.getInt("max.frame.bytes", SocketTransport.DEFAULT_MAX_FRAME_BYTES);
     try (Launcher.Launched launched = Launcher.launch(spec, out, err, requestTimeout, maxFrame);
         Debugger debugger = new Debugger(launched.session())) {
-      new Repl(debugger, in, out, sourceFinder(config), evalOptions(config)).run();
+      new Repl(debugger, reader, out, sourceFinder(config), evalOptions(config)).run();
     }
   }
 

@@ -113,4 +113,29 @@ class WatchReplIT {
     assertTrue(out.contains("error: usage: watch <class>.<field> [access|modify|all]"), out);
     assertTrue(out.contains("error: watch mode must be access, modify or all, got sometimes"), out);
   }
+
+  @Test
+  void a_write_stops_before_it_happens_so_the_field_still_holds_the_old_value() {
+    final int exit =
+        launch(
+            start(),
+            "run",
+            "watch " + WATCHED + ".count",
+            "continue",
+            "print w.count",
+            "continue",
+            "print w.count",
+            "quit");
+
+    assertEquals(0, exit, errBytes.toString(StandardCharsets.UTF_8));
+    final String out = out();
+    assertTrue(out.contains("about to become 1"), out);
+    assertTrue(
+        out.lines().anyMatch(line -> line.equals("mimir> 0")),
+        "old value at the first write: " + out);
+    assertTrue(out.contains("about to become 3"), out);
+    assertTrue(
+        out.lines().anyMatch(line -> line.equals("mimir> 1")),
+        "old value at the second write: " + out);
+  }
 }

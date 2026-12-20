@@ -116,4 +116,30 @@ class RedefineReplIT {
     assertTrue(out.contains("error: cannot redefine Swap:"), out);
     assertTrue(out.contains("error: class Nope is not loaded yet"), out);
   }
+
+  @Test
+  void breakpoints_inside_the_swapped_class_are_set_again_and_still_hit(@TempDir final Path dir)
+      throws IOException {
+    compile(dir.resolve("run"), "Swap", helper(1));
+    compile(dir.resolve("run"), "SwapMain", MAIN);
+    compile(dir.resolve("new"), "Swap", helper(2));
+
+    final int exit =
+        launch(
+            dir.resolve("run"),
+            "break SwapMain:4",
+            "run",
+            "break Swap:1",
+            "redefine Swap " + dir.resolve("new").resolve("Swap.class"),
+            "continue",
+            "continue",
+            "quit");
+
+    assertEquals(0, exit, errBytes.toString(StandardCharsets.UTF_8));
+    final String out = out();
+    assertTrue(out.contains("1 breakpoint(s) set again against the new code."), out);
+    assertTrue(out.contains("Breakpoint 2 hit at Swap.value(Swap.java:1)"), out);
+    assertTrue(out.contains("after 2"), out);
+    assertTrue(out.contains("Program exited"), out);
+  }
 }

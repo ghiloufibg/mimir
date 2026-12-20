@@ -1,5 +1,6 @@
 package dev.ghiloufi.mimir.cli;
 
+import dev.ghiloufi.mimir.cli.terminal.Completer;
 import dev.ghiloufi.mimir.core.MimirConnectionException;
 import dev.ghiloufi.mimir.core.MimirException;
 import dev.ghiloufi.mimir.core.MimirUsageException;
@@ -15,8 +16,8 @@ import dev.ghiloufi.mimir.debug.ValueRenderer;
 import dev.ghiloufi.mimir.eval.Evaluator;
 import dev.ghiloufi.mimir.protocol.command.EventRequestCommands.StepDepth;
 import dev.ghiloufi.mimir.protocol.command.ObjectCommands;
+import dev.ghiloufi.mimir.protocol.command.VmCommands;
 import dev.ghiloufi.mimir.protocol.value.TaggedValue;
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
@@ -26,14 +27,18 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
 
 /** A jdb-style read-eval-print loop over a {@link Debugger}. */
 public final class Repl {
 
   private static final Duration EVENT_WAIT = Duration.ofSeconds(1);
+  private static final Set<String> CLASS_ARGUMENT_COMMANDS =
+      Set.of("break", "b", "log", "watch", "catch", "redefine");
 
   private final Debugger debugger;
-  private final BufferedReader in;
+  private final LineReader reader;
   private final PrintStream out;
   private final List<ReplCommand> commands = new ArrayList<>();
   private Optional<ThreadId> currentThread = Optional.empty();
@@ -46,18 +51,19 @@ public final class Repl {
 
   public Repl(
       final Debugger debugger,
-      final BufferedReader in,
+      final LineReader reader,
       final PrintStream out,
       final SourceFinder sources,
       final Evaluator.Options evalOptions) {
     this.debugger = debugger;
-    this.in = in;
+    this.reader = reader;
     this.out = out;
     this.inspection = new InspectionCommands(debugger, out, sources, () -> currentThread);
     this.evaluator = new Evaluator(debugger, evalOptions);
     this.renderer = new ValueRenderer(debugger.inspector(), ValueRenderer.Options.defaults());
     debugger.setHooks(new EvaluatorHooks(evaluator, renderer));
     registerCommands();
+    reader.setCompleter(this::complete);
   }
 
   /** Runs until quit, end of input, or the target ends and input is exhausted. */
@@ -65,11 +71,9 @@ public final class Repl {
     waitForStartup();
     while (!quit) {
       drainPendingEvents();
-      out.print("mimir> ");
-      out.flush();
       final String line;
       try {
-        line = in.readLine();
+        line = reader.readLine("mimir> ");
       } catch (final IOException e) {
         break;
       }
@@ -282,11 +286,14 @@ public final class Repl {
     } catch (final IOException e) {
       throw new MimirUsageException("cannot read " + args.get(1) + ": " + e.getMessage(), e);
     }
-    debugger.hotSwap().redefine(args.get(0), bytes);
+    final List<Info> reapplied = debugger.hotSwap().redefine(args.get(0), bytes);
     out.println(
         "Redefined "
             + args.get(0)
-            + ". Calls made from now on run the new code, frames already running keep the old.");
+            + ". Calls made from now on run the new code, frames already running keep the old."
+            + (reapplied.isEmpty()
+                ? ""
+                : " " + reapplied.size() + " breakpoint(s) set again against the new code."));
   }
 
   private void catchCommand(final List<String> args) {
@@ -503,6 +510,45 @@ public final class Repl {
     return resolved.snapped()
         ? base + " (line " + spec.line() + " has no code, moved to " + resolved.line() + ")"
         : base;
+  }
+
+  /**
+   * The first word completes to a command. The second word of the commands that take a class
+   * completes to the names of the classes loaded right now.
+   */
+  Completer.Completion complete(final String beforeCursor) {
+    final int firstSpace = beforeCursor.indexOf(' ');
+    if (firstSpace < 0) {
+      return new Completer.Completion(
+          0,
+          commands.stream()
+              .flatMap(
+                  command -> Stream.concat(Stream.of(command.name()), command.aliases().stream()))
+              .filter(word -> word.startsWith(beforeCursor))
+              .distinct()
+              .sorted()
+              .toList());
+    }
+    final String command = beforeCursor.substring(0, firstSpace);
+    final int wordStart = beforeCursor.lastIndexOf(' ') + 1;
+    final String prefix = beforeCursor.substring(wordStart);
+    final boolean secondWord = wordStart == firstSpace + 1;
+    if (!secondWord || !CLASS_ARGUMENT_COMMANDS.contains(command) || prefix.contains(":")) {
+      return Completer.Completion.none();
+    }
+    try {
+      return new Completer.Completion(
+          wordStart,
+          debugger.catalog().loadedClasses().stream()
+              .filter(info -> info.typeTag() != VmCommands.TypeTag.ARRAY)
+              .map(info -> TypeNames.fromSignature(info.signature()))
+              .filter(name -> name.startsWith(prefix))
+              .distinct()
+              .sorted()
+              .toList());
+    } catch (final MimirException e) {
+      return Completer.Completion.none();
+    }
   }
 
   private void printHelp() {

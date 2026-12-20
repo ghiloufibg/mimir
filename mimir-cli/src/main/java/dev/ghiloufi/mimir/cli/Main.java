@@ -12,6 +12,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.function.Consumer;
 
 public final class Main {
 
@@ -43,6 +44,20 @@ public final class Main {
     System.exit(run(args, System.in, System.out, System.err));
   }
 
+  private static void withReader(
+      final InputStream input,
+      final BufferedReader lines,
+      final PrintStream out,
+      final MimirConfig config,
+      final Consumer<LineReader> session) {
+    final LineReader reader = LineReaders.open(input, lines, out, config);
+    try {
+      session.accept(reader);
+    } finally {
+      reader.close();
+    }
+  }
+
   static int run(final String[] args, final PrintStream out, final PrintStream err) {
     return run(args, InputStream.nullInputStream(), out, err);
   }
@@ -54,6 +69,7 @@ public final class Main {
     CliOptions options = null;
     try {
       options = ArgParser.parse(args);
+      final CliOptions parsed = options;
       MimirLogging.configure(options.debug(), options.traceWire());
       final MimirConfig config =
           MimirConfig.load(
@@ -68,8 +84,20 @@ public final class Main {
         case "info" -> InfoCommand.run(options.arguments(), config, out);
         case "threads" -> ListCommands.threads(options.arguments(), effective, out);
         case "classes" -> ListCommands.classes(options.arguments(), config, out);
-        case "attach" -> SessionCommands.attach(options.arguments(), effective, in, out);
-        case "launch" -> SessionCommands.launch(options.arguments(), effective, in, out, err);
+        case "attach" ->
+            withReader(
+                input,
+                in,
+                out,
+                effective,
+                reader -> SessionCommands.attach(parsed.arguments(), effective, reader, out));
+        case "launch" ->
+            withReader(
+                input,
+                in,
+                out,
+                effective,
+                reader -> SessionCommands.launch(parsed.arguments(), effective, reader, out, err));
         case "dap" -> DapCommand.run(options.arguments(), input, out, err);
         default -> throw new MimirUsageException("unknown command '" + options.command() + "'");
       }

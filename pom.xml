@@ -138,7 +138,7 @@
         <configuration>
           <parameters>true</parameters>
           <compilerArgs>
-            <arg>-Xlint:all,-serial</arg>
+            <arg>-Xlint:all,-serial,-restricted</arg>
           </compilerArgs>
         </configuration>
       </plugin>

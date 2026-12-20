@@ -17,5 +17,12 @@
       <groupId>dev.ghiloufi.mimir</groupId>
       <artifactId>mimir-session</artifactId>
     </dependency>
+    <dependency>
+      <groupId>dev.ghiloufi.mimir</groupId>
+      <artifactId>mimir-session</artifactId>
+      <version>${project.version}</version>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 </project>

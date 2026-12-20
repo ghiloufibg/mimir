@@ -15,7 +15,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.function.Function;
 
 /** A scripted VM: for every command it receives, the responder says which frames to deliver. */
-final class FakeVm implements JdwpTransport {
+public final class FakeVm implements JdwpTransport {
 
   private static final byte[] CLOSED = new byte[0];
 
@@ -24,12 +24,12 @@ final class FakeVm implements JdwpTransport {
   private final Function<CommandPacket, List<byte[]>> responder;
   private volatile boolean open = true;
 
-  FakeVm(final Function<CommandPacket, List<byte[]>> responder) {
+  public FakeVm(final Function<CommandPacket, List<byte[]>> responder) {
     this.responder = responder;
   }
 
   /** Answers the three startup commands with an 8-byte-ID VM and ignores everything else. */
-  static List<byte[]> healthy(final CommandPacket command) {
+  public static List<byte[]> healthy(final CommandPacket command) {
     final int id = command.id();
     return switch (command.command()) {
       case 7 -> List.of(reply(id, 0, idSizesData(8)));
@@ -39,15 +39,15 @@ final class FakeVm implements JdwpTransport {
     };
   }
 
-  static byte[] reply(final int id, final int errorCode, final byte[] data) {
+  public static byte[] reply(final int id, final int errorCode, final byte[] data) {
     return PacketCodec.encode(new ReplyPacket(id, errorCode, data));
   }
 
-  static byte[] event(final int id, final byte[] data) {
+  public static byte[] event(final int id, final byte[] data) {
     return PacketCodec.encode(new CommandPacket(id, 64, 100, data));
   }
 
-  static byte[] idSizesData(final int width) {
+  public static byte[] idSizesData(final int width) {
     final JdwpWriter out = new JdwpWriter(IdSizes.UNSET);
     for (int i = 0; i < 5; i++) {
       out.writeInt(width);
@@ -55,7 +55,7 @@ final class FakeVm implements JdwpTransport {
     return out.toByteArray();
   }
 
-  static byte[] versionData() {
+  public static byte[] versionData() {
     return new JdwpWriter(IdSizes.UNSET)
         .writeString("Java Debug Wire Protocol (Reference Implementation) version 21.0")
         .writeInt(21)
@@ -65,7 +65,7 @@ final class FakeVm implements JdwpTransport {
         .toByteArray();
   }
 
-  static byte[] capabilitiesData(final int... enabledIndexes) {
+  public static byte[] capabilitiesData(final int... enabledIndexes) {
     final boolean[] flags = new boolean[32];
     for (final int index : enabledIndexes) {
       flags[index] = true;
@@ -77,15 +77,15 @@ final class FakeVm implements JdwpTransport {
     return out.toByteArray();
   }
 
-  List<CommandPacket> received() {
+  public List<CommandPacket> received() {
     return received;
   }
 
-  void push(final byte[] frame) {
+  public void push(final byte[] frame) {
     inbound.add(frame);
   }
 
-  void disconnect() {
+  public void disconnect() {
     inbound.add(CLOSED);
   }
 

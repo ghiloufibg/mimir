@@ -1,6 +1,7 @@
 package dev.ghiloufi.mimir.debug;
 
 import dev.ghiloufi.mimir.core.MimirCommandException;
+import dev.ghiloufi.mimir.core.MimirUsageException;
 import dev.ghiloufi.mimir.core.id.MethodId;
 import dev.ghiloufi.mimir.core.id.ReferenceTypeId;
 import dev.ghiloufi.mimir.protocol.JdwpError;
@@ -59,6 +60,24 @@ public final class ClassCatalog {
 
   public List<ClassInfo> loadedClasses() {
     return session.send(new AllClassesWithGeneric());
+  }
+
+  /** The loaded class with this fully qualified name, or a usage error. */
+  public ReferenceTypeId findLoaded(final String className) {
+    final String signature = "L" + className.replace('.', '/') + ";";
+    return loadedClasses().stream()
+        .filter(c -> c.signature().equals(signature))
+        .map(ClassInfo::typeId)
+        .findFirst()
+        .orElseThrow(() -> new MimirUsageException("class " + className + " is not loaded yet"));
+  }
+
+  /** Drops what was learned about a class, after the VM replaced its code. */
+  public void forget(final ReferenceTypeId type) {
+    methods.remove(type);
+    fields.remove(type);
+    sourceFiles.remove(type);
+    lines.keySet().removeIf(key -> key.type().equals(type));
   }
 
   public List<MethodInfo> methods(final ReferenceTypeId type) {

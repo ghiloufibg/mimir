@@ -11,7 +11,6 @@ import dev.ghiloufi.mimir.protocol.command.EventRequestCommands.Clear;
 import dev.ghiloufi.mimir.protocol.command.EventRequestCommands.Modifier;
 import dev.ghiloufi.mimir.protocol.command.EventRequestCommands.Set;
 import dev.ghiloufi.mimir.protocol.command.VmCommands;
-import dev.ghiloufi.mimir.protocol.command.VmCommands.ClassInfo;
 import dev.ghiloufi.mimir.protocol.event.EventKind;
 import dev.ghiloufi.mimir.protocol.event.SuspendPolicy;
 import dev.ghiloufi.mimir.session.Session;
@@ -88,8 +87,7 @@ public final class BreakpointManager {
     if (!caught && !uncaught) {
       throw new MimirUsageException("an exception breakpoint needs caught, uncaught or both");
     }
-    final ReferenceTypeId type =
-        className.map(this::findLoadedClass).orElse(new ReferenceTypeId(0));
+    final ReferenceTypeId type = className.map(catalog::findLoaded).orElse(new ReferenceTypeId(0));
     final int request =
         session.send(
             new Set(
@@ -112,7 +110,7 @@ public final class BreakpointManager {
     requireCapability(access, VmCommands.Capability.CAN_WATCH_FIELD_ACCESS, "field access");
     requireCapability(
         modify, VmCommands.Capability.CAN_WATCH_FIELD_MODIFICATION, "field modification");
-    final ReferenceTypeId type = findLoadedClass(className);
+    final ReferenceTypeId type = catalog.findLoaded(className);
     final ReferenceTypeId declaring = declaringClassOf(type, fieldName, className);
     final FieldId field =
         catalog.fields(declaring).stream()
@@ -246,14 +244,5 @@ public final class BreakpointManager {
       session.send(new Clear(EventKind.CLASS_PREPARE, entry.prepareRequest));
       entry.prepareRequest = -1;
     }
-  }
-
-  private ReferenceTypeId findLoadedClass(final String className) {
-    final String signature = "L" + className.replace('.', '/') + ";";
-    return catalog.loadedClasses().stream()
-        .filter(c -> c.signature().equals(signature))
-        .map(ClassInfo::typeId)
-        .findFirst()
-        .orElseThrow(() -> new MimirUsageException("class " + className + " is not loaded yet"));
   }
 }

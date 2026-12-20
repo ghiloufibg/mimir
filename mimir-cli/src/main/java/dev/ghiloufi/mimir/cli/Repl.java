@@ -53,6 +53,7 @@ public final class Repl {
     this.inspection = new InspectionCommands(debugger, out, sources, () -> currentThread);
     this.evaluator = new Evaluator(debugger, evalOptions);
     this.renderer = new ValueRenderer(debugger.inspector(), ValueRenderer.Options.defaults());
+    debugger.setHooks(new EvaluatorHooks(evaluator, renderer));
     registerCommands();
   }
 
@@ -102,7 +103,18 @@ public final class Repl {
   }
 
   private void registerCommands() {
-    add("break", List.of("b"), "break <class>:<line>", "set a line breakpoint", this::breakCommand);
+    add(
+        "break",
+        List.of("b"),
+        "break <class>:<line> [if <condition>]",
+        "set a line breakpoint, optionally only when a condition holds",
+        args -> breakCommand());
+    add(
+        "log",
+        List.of(),
+        "log <class>:<line> <expression>",
+        "print an expression each time the line is reached, without stopping",
+        args -> logCommand());
     add(
         "catch",
         List.of(),
@@ -175,15 +187,51 @@ public final class Repl {
     commands.add(new ReplCommand(name, aliases, usage, description, action));
   }
 
-  private void breakCommand(final List<String> args) {
-    final String joined = String.join(" ", args).replace(':', ' ').trim();
-    final String[] parts = joined.split("\\s+");
-    if (parts.length != 2 || parts[0].isEmpty()) {
-      throw new MimirUsageException("usage: break <class>:<line>");
+  private void breakCommand() {
+    final String usage = "usage: break <class>:<line> [if <condition>]";
+    final int ifAt = restOfLine.indexOf(" if ");
+    final String location = ifAt < 0 ? restOfLine : restOfLine.substring(0, ifAt);
+    final String condition = ifAt < 0 ? "" : restOfLine.substring(ifAt + " if ".length()).trim();
+    if (ifAt >= 0 && condition.isEmpty()) {
+      throw new MimirUsageException(usage);
     }
-    final int line = parseInt(parts[1], "line");
-    final Info info = debugger.breakpoints().setLine(parts[0], line);
+    final String[] target = parseLocation(location, usage);
+    final Info info =
+        debugger
+            .breakpoints()
+            .setLine(
+                target[0],
+                parseInt(target[1], "line"),
+                condition.isEmpty() ? Optional.empty() : Optional.of(condition),
+                Optional.empty());
     out.println("Breakpoint " + info.id() + " " + describeState(info));
+  }
+
+  private void logCommand() {
+    final String usage = "usage: log <class>:<line> <expression>";
+    final String[] parts = restOfLine.split("\s+", 2);
+    if (parts.length != 2 || parts[1].isBlank()) {
+      throw new MimirUsageException(usage);
+    }
+    final String[] target = parseLocation(parts[0], usage);
+    final Info info =
+        debugger
+            .breakpoints()
+            .setLine(
+                target[0],
+                parseInt(target[1], "line"),
+                Optional.empty(),
+                Optional.of(parts[1].trim()));
+    out.println("Logpoint " + info.id() + " " + describeState(info));
+  }
+
+  /** Splits "pkg.Class:42" into the class name and the line text. */
+  private static String[] parseLocation(final String text, final String usage) {
+    final int colon = text.trim().lastIndexOf(':');
+    if (colon <= 0 || colon == text.trim().length() - 1) {
+      throw new MimirUsageException(usage);
+    }
+    return new String[] {text.trim().substring(0, colon), text.trim().substring(colon + 1).trim()};
   }
 
   private void catchCommand(final List<String> args) {
@@ -296,6 +344,10 @@ public final class Repl {
       case DebuggerEvent.VmStarted started -> {
         return false;
       }
+      case DebuggerEvent.LogPoint logged -> {
+        out.println("Logpoint " + logged.breakpointId() + ": " + logged.text());
+        return false;
+      }
       case DebuggerEvent.BreakpointResolved resolved -> {
         out.println(
             "Breakpoint "
@@ -310,6 +362,7 @@ public final class Repl {
         currentThread = Optional.of(stopped.thread());
         inspection.onStop();
         out.println(describeStop(stopped));
+        stopped.note().ifPresent(note -> out.println("  (" + note + ")"));
         if (otherThread) {
           out.println("Current thread is now " + debugger.vm().thread(stopped.thread()).name());
         }
@@ -350,7 +403,12 @@ public final class Repl {
 
   private String describeSpec(final Spec spec) {
     return switch (spec) {
-      case Spec.Line line -> line.className() + ":" + line.line();
+      case Spec.Line line ->
+          line.className()
+              + ":"
+              + line.line()
+              + line.condition().map(c -> " if " + c).orElse("")
+              + line.logExpression().map(e -> " log " + e).orElse("");
       case Spec.Exception exception ->
           "catch "
               + exception.className().orElse("any")

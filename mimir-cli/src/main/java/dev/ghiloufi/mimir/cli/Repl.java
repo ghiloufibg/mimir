@@ -18,6 +18,8 @@ import dev.ghiloufi.mimir.protocol.value.TaggedValue;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -115,6 +117,12 @@ public final class Repl {
         "log <class>:<line> <expression>",
         "print an expression each time the line is reached, without stopping",
         args -> logCommand());
+    add(
+        "redefine",
+        List.of(),
+        "redefine <class> <file.class>",
+        "hot swap: replace the code of a loaded class",
+        this::redefineCommand);
     add(
         "watch",
         List.of(),
@@ -261,6 +269,23 @@ public final class Repl {
             .setWatch(
                 args.get(0).substring(0, dot), args.get(0).substring(dot + 1), access, modify);
     out.println("Watchpoint " + info.id() + " " + describeState(info));
+  }
+
+  private void redefineCommand(final List<String> args) {
+    if (args.size() != 2) {
+      throw new MimirUsageException("usage: redefine <class> <file.class>");
+    }
+    final byte[] bytes;
+    try {
+      bytes = Files.readAllBytes(Path.of(args.get(1)));
+    } catch (final IOException e) {
+      throw new MimirUsageException("cannot read " + args.get(1) + ": " + e.getMessage(), e);
+    }
+    debugger.hotSwap().redefine(args.get(0), bytes);
+    out.println(
+        "Redefined "
+            + args.get(0)
+            + ". Calls made from now on run the new code, frames already running keep the old.");
   }
 
   private void catchCommand(final List<String> args) {

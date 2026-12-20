@@ -5,7 +5,11 @@ import dev.ghiloufi.mimir.core.MimirException;
 import dev.ghiloufi.mimir.core.MimirUsageException;
 import dev.ghiloufi.mimir.core.config.MimirConfig;
 import dev.ghiloufi.mimir.core.log.MimirLogging;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Map;
 
@@ -23,16 +27,26 @@ public final class Main {
         info <host:port | port>   print VM version, loaded classes and threads
         threads <target>          list threads with their state
         classes <target> [filter] list loaded classes, optionally filtered by name
+        attach <target>           debug a running JVM interactively
+        launch [--cp <path>] [jvm options] <main class> [args]
+                                  start a JVM under the debugger
         help                      show this text
       """;
 
   private Main() {}
 
   public static void main(final String[] args) {
-    System.exit(run(args, System.out, System.err));
+    System.exit(run(args, System.in, System.out, System.err));
   }
 
   static int run(final String[] args, final PrintStream out, final PrintStream err) {
+    return run(args, InputStream.nullInputStream(), out, err);
+  }
+
+  static int run(
+      final String[] args, final InputStream input, final PrintStream out, final PrintStream err) {
+    final BufferedReader in =
+        new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
     CliOptions options = null;
     try {
       options = ArgParser.parse(args);
@@ -48,6 +62,8 @@ public final class Main {
         case "info" -> InfoCommand.run(options.arguments(), config, out);
         case "threads" -> ListCommands.threads(options.arguments(), config, out);
         case "classes" -> ListCommands.classes(options.arguments(), config, out);
+        case "attach" -> SessionCommands.attach(options.arguments(), config, in, out);
+        case "launch" -> SessionCommands.launch(options.arguments(), config, in, out, err);
         default -> throw new MimirUsageException("unknown command '" + options.command() + "'");
       }
       return EXIT_OK;

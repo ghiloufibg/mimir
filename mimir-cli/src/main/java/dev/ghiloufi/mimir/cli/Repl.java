@@ -1,0 +1,323 @@
+package dev.ghiloufi.mimir.cli;
+
+import dev.ghiloufi.mimir.core.MimirConnectionException;
+import dev.ghiloufi.mimir.core.MimirException;
+import dev.ghiloufi.mimir.core.MimirUsageException;
+import dev.ghiloufi.mimir.core.TypeNames;
+import dev.ghiloufi.mimir.core.id.ThreadId;
+import dev.ghiloufi.mimir.debug.Breakpoints.Info;
+import dev.ghiloufi.mimir.debug.Breakpoints.Spec;
+import dev.ghiloufi.mimir.debug.Breakpoints.State;
+import dev.ghiloufi.mimir.debug.Debugger;
+import dev.ghiloufi.mimir.debug.DebuggerEvent;
+import dev.ghiloufi.mimir.protocol.command.EventRequestCommands.StepDepth;
+import dev.ghiloufi.mimir.protocol.command.ObjectCommands;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+
+/** A jdb-style read-eval-print loop over a {@link Debugger}. */
+public final class Repl {
+
+  private static final Duration EVENT_WAIT = Duration.ofSeconds(1);
+
+  private final Debugger debugger;
+  private final BufferedReader in;
+  private final PrintStream out;
+  private final List<ReplCommand> commands = new ArrayList<>();
+  private Optional<ThreadId> currentThread = Optional.empty();
+  private boolean running = true;
+  private boolean quit;
+
+  public Repl(final Debugger debugger, final BufferedReader in, final PrintStream out) {
+    this.debugger = debugger;
+    this.in = in;
+    this.out = out;
+    registerCommands();
+  }
+
+  /** Runs until quit, end of input, or the target ends and input is exhausted. */
+  public void run() {
+    waitForStartup();
+    while (!quit) {
+      out.print("mimir> ");
+      out.flush();
+      final String line;
+      try {
+        line = in.readLine();
+      } catch (final IOException e) {
+        break;
+      }
+      if (line == null) {
+        break;
+      }
+      execute(line);
+    }
+  }
+
+  void execute(final String line) {
+    final List<String> words =
+        Arrays.stream(line.trim().split("\\s+")).filter(w -> !w.isEmpty()).toList();
+    if (words.isEmpty()) {
+      return;
+    }
+    final String name = words.get(0);
+    final List<String> arguments = words.subList(1, words.size());
+    try {
+      commands.stream()
+          .filter(command -> command.matches(name))
+          .findFirst()
+          .orElseThrow(() -> new MimirUsageException("unknown command '" + name + "', try help"))
+          .action()
+          .run(arguments);
+    } catch (final MimirConnectionException e) {
+      out.println("error: " + e.getMessage());
+      running = false;
+    } catch (final MimirException e) {
+      out.println("error: " + e.getMessage());
+    }
+  }
+
+  private void registerCommands() {
+    add("break", List.of("b"), "break <class>:<line>", "set a line breakpoint", this::breakCommand);
+    add(
+        "catch",
+        List.of(),
+        "catch <class|any> [caught|uncaught|all]",
+        "stop on exceptions",
+        this::catchCommand);
+    add("delete", List.of("d"), "delete <id>", "remove a breakpoint", this::deleteCommand);
+    add("breakpoints", List.of("bl"), "breakpoints", "list breakpoints", args -> listBreakpoints());
+    add(
+        "continue",
+        List.of("run", "c", "r"),
+        "continue",
+        "resume the program",
+        args -> resumeAndWait());
+    add(
+        "step",
+        List.of("s"),
+        "step",
+        "step into the next line",
+        args -> stepAndWait(StepDepth.INTO));
+    add(
+        "next",
+        List.of("n"),
+        "next",
+        "step over the next line",
+        args -> stepAndWait(StepDepth.OVER));
+    add(
+        "finish",
+        List.of("f"),
+        "finish",
+        "run until the current method returns",
+        args -> stepAndWait(StepDepth.OUT));
+    add("threads", List.of("t"), "threads", "list threads", args -> listThreads());
+    add("help", List.of("h", "?"), "help", "show this list", args -> printHelp());
+    add("quit", List.of("q", "exit"), "quit", "end the session", args -> quit = true);
+  }
+
+  private void add(
+      final String name,
+      final List<String> aliases,
+      final String usage,
+      final String description,
+      final ReplCommand.Action action) {
+    commands.add(new ReplCommand(name, aliases, usage, description, action));
+  }
+
+  private void breakCommand(final List<String> args) {
+    final String joined = String.join(" ", args).replace(':', ' ').trim();
+    final String[] parts = joined.split("\\s+");
+    if (parts.length != 2 || parts[0].isEmpty()) {
+      throw new MimirUsageException("usage: break <class>:<line>");
+    }
+    final int line = parseInt(parts[1], "line");
+    final Info info = debugger.breakpoints().setLine(parts[0], line);
+    out.println("Breakpoint " + info.id() + " " + describeState(info));
+  }
+
+  private void catchCommand(final List<String> args) {
+    if (args.isEmpty() || args.size() > 2) {
+      throw new MimirUsageException("usage: catch <class|any> [caught|uncaught|all]");
+    }
+    final String mode = args.size() == 2 ? args.get(1) : "all";
+    final boolean caught = mode.equals("caught") || mode.equals("all");
+    final boolean uncaught = mode.equals("uncaught") || mode.equals("all");
+    if (!caught && !uncaught) {
+      throw new MimirUsageException("catch mode must be caught, uncaught or all, got " + mode);
+    }
+    final Optional<String> type =
+        args.get(0).equals("any") ? Optional.empty() : Optional.of(args.get(0));
+    final Info info = debugger.breakpoints().setException(type, caught, uncaught);
+    out.println("Breakpoint " + info.id() + " " + describeState(info));
+  }
+
+  private void deleteCommand(final List<String> args) {
+    if (args.size() != 1) {
+      throw new MimirUsageException("usage: delete <id>");
+    }
+    final int id = parseInt(args.get(0), "id");
+    out.println(
+        debugger.breakpoints().delete(id) ? "Deleted breakpoint " + id : "No breakpoint " + id);
+  }
+
+  private void listBreakpoints() {
+    final List<Info> infos = debugger.breakpoints().list();
+    if (infos.isEmpty()) {
+      out.println("No breakpoints");
+    }
+    infos.forEach(
+        info ->
+            out.println(info.id() + "  " + describeSpec(info.spec()) + "  " + describeState(info)));
+  }
+
+  private void listThreads() {
+    debugger
+        .vm()
+        .threads()
+        .forEach(thread -> out.printf("#%d  %s%n", thread.id().value(), thread.name()));
+  }
+
+  private void resumeAndWait() {
+    requireRunning();
+    debugger.resume();
+    awaitStop();
+  }
+
+  private void stepAndWait(final StepDepth depth) {
+    requireRunning();
+    final ThreadId thread =
+        currentThread.orElseThrow(() -> new MimirUsageException("no stopped thread to step"));
+    debugger.step(thread, depth);
+    awaitStop();
+  }
+
+  private void requireRunning() {
+    if (!running) {
+      throw new MimirUsageException("the program is not running");
+    }
+  }
+
+  private void waitForStartup() {
+    debugger
+        .nextEvent(Duration.ofSeconds(5))
+        .ifPresent(
+            event -> {
+              if (!(event instanceof DebuggerEvent.VmStarted)) {
+                report(event);
+              }
+            });
+  }
+
+  /** Blocks until the target stops again or ends, printing what happens on the way. */
+  private void awaitStop() {
+    while (true) {
+      final Optional<DebuggerEvent> event = debugger.nextEvent(EVENT_WAIT);
+      if (event.isEmpty()) {
+        continue;
+      }
+      if (report(event.get())) {
+        return;
+      }
+    }
+  }
+
+  /** Prints an event and says whether it ends the wait. */
+  private boolean report(final DebuggerEvent event) {
+    switch (event) {
+      case DebuggerEvent.VmStarted started -> {
+        return false;
+      }
+      case DebuggerEvent.BreakpointResolved resolved -> {
+        out.println(
+            "Breakpoint "
+                + resolved.breakpoint().id()
+                + " "
+                + describeState(resolved.breakpoint()));
+        return false;
+      }
+      case DebuggerEvent.Stopped stopped -> {
+        currentThread = Optional.of(stopped.thread());
+        out.println(describeStop(stopped));
+        return true;
+      }
+      case DebuggerEvent.Exited exited -> {
+        running = false;
+        currentThread = Optional.empty();
+        out.println("Program exited (" + exited.reason() + ")");
+        return true;
+      }
+    }
+  }
+
+  private String describeStop(final DebuggerEvent.Stopped stop) {
+    final String where = debugger.describer().describe(stop.location()).toString();
+    final String thread = debugger.vm().thread(stop.thread()).name();
+    return switch (stop.reason()) {
+      case BREAKPOINT ->
+          "Breakpoint %s hit at %s in thread %s"
+              .formatted(stop.breakpointId().map(String::valueOf).orElse("?"), where, thread);
+      case STEP -> "Step completed at %s in thread %s".formatted(where, thread);
+      case EXCEPTION ->
+          "Exception %s at %s in thread %s".formatted(exceptionName(stop), where, thread);
+    };
+  }
+
+  private String exceptionName(final DebuggerEvent.Stopped stop) {
+    return stop.exception()
+        .map(
+            thrown -> {
+              final var type =
+                  debugger.session().send(new ObjectCommands.ReferenceType(thrown.id()));
+              return TypeNames.fromSignature(debugger.catalog().signature(type.typeId()));
+            })
+        .orElse("?");
+  }
+
+  private String describeSpec(final Spec spec) {
+    return switch (spec) {
+      case Spec.Line line -> line.className() + ":" + line.line();
+      case Spec.Exception exception ->
+          "catch "
+              + exception.className().orElse("any")
+              + (exception.caught() ? " caught" : "")
+              + (exception.uncaught() ? " uncaught" : "");
+    };
+  }
+
+  private String describeState(final Info info) {
+    return switch (info.state()) {
+      case State.Pending pending ->
+          "set at " + describeSpec(info.spec()) + " (pending: class not loaded yet)";
+      case State.Resolved resolved -> resolvedText(info, resolved);
+      case State.Active active -> "set: " + describeSpec(info.spec());
+      case State.Failed failed -> "failed: " + failed.reason();
+    };
+  }
+
+  private String resolvedText(final Info info, final State.Resolved resolved) {
+    final Spec.Line spec = (Spec.Line) info.spec();
+    final String base = "resolved at " + spec.className() + ":" + resolved.line();
+    return resolved.snapped()
+        ? base + " (line " + spec.line() + " has no code, moved to " + resolved.line() + ")"
+        : base;
+  }
+
+  private void printHelp() {
+    commands.forEach(command -> out.printf("  %-42s %s%n", command.usage(), command.description()));
+  }
+
+  private static int parseInt(final String text, final String what) {
+    try {
+      return Integer.parseInt(text);
+    } catch (final NumberFormatException e) {
+      throw new MimirUsageException(what + " must be a number, got '" + text + "'", e);
+    }
+  }
+}

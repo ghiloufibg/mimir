@@ -1,5 +1,6 @@
 package dev.ghiloufi.mimir.debug;
 
+import dev.ghiloufi.mimir.core.MimirConnectionException;
 import dev.ghiloufi.mimir.core.MimirException;
 import dev.ghiloufi.mimir.core.id.ThreadId;
 import dev.ghiloufi.mimir.debug.DebuggerEvent.StopReason;
@@ -157,6 +158,8 @@ public final class Debugger implements AutoCloseable {
     if (internalStop && !stopped) {
       try {
         runControl.resumeAll();
+      } catch (final MimirConnectionException e) {
+        LOG.log(System.Logger.Level.DEBUG, "session ended before resuming: {0}", e.getMessage());
       } catch (final MimirException e) {
         LOG.log(
             System.Logger.Level.WARNING,

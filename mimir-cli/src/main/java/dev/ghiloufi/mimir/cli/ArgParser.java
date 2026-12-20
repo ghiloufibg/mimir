@@ -38,7 +38,7 @@ public final class ArgParser {
         default -> {
           if (arg.startsWith("--config=")) {
             config = Optional.of(Path.of(arg.substring("--config=".length())));
-          } else if (arg.startsWith("-") && arg.length() > 1) {
+          } else if (arg.startsWith("-") && arg.length() > 1 && command == null) {
             throw new MimirUsageException("unknown option " + arg);
           } else if (command == null) {
             command = arg;

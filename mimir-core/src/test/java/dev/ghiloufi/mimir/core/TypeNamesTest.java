@@ -1,4 +1,4 @@
-package dev.ghiloufi.mimir.cli;
+package dev.ghiloufi.mimir.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

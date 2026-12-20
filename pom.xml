@@ -103,6 +103,7 @@
           <configuration>
             <systemPropertyVariables>
               <fixtures.dir>${maven.multiModuleProjectDirectory}/mimir-fixtures/target/classes</fixtures.dir>
+              <fixtures.src.dir>${maven.multiModuleProjectDirectory}/mimir-fixtures/src/main/java</fixtures.src.dir>
             </systemPropertyVariables>
           </configuration>
         </plugin>

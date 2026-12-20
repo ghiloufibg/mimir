@@ -1,11 +1,11 @@
-package dev.ghiloufi.mimir.cli;
+package dev.ghiloufi.mimir.core;
 
 /** Converts JVM type signatures such as Ljava/lang/String; or [I into source-style names. */
-final class TypeNames {
+public final class TypeNames {
 
   private TypeNames() {}
 
-  static String fromSignature(final String signature) {
+  public static String fromSignature(final String signature) {
     int dimensions = 0;
     while (dimensions < signature.length() && signature.charAt(dimensions) == '[') {
       dimensions++;

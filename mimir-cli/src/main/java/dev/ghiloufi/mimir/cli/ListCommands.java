@@ -1,6 +1,7 @@
 package dev.ghiloufi.mimir.cli;
 
 import dev.ghiloufi.mimir.core.MimirUsageException;
+import dev.ghiloufi.mimir.core.TypeNames;
 import dev.ghiloufi.mimir.core.config.MimirConfig;
 import dev.ghiloufi.mimir.model.FanOut;
 import dev.ghiloufi.mimir.model.ThreadMirror;
